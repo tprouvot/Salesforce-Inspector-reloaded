@@ -390,7 +390,7 @@ test.describe("Popup", () => {
       await expect(page.frameLocator(".insext-popup").locator("text=Data & Metadata")).toBeVisible();
       await expect(page.frameLocator(".insext-popup").locator("a:has-text('Data Export')")).toBeVisible();
       await expect(page.frameLocator(".insext-popup").locator("a:has-text('Data Import')")).toBeVisible();
-      await expect(page.frameLocator(".insext-popup").locator("a:has-text('Field Creator')")).toBeVisible();
+      await expect(page.frameLocator(".insext-popup").locator("a:has-text('Field Manager')")).toBeVisible();
       await expect(page.frameLocator(".insext-popup").locator("a:has-text('Download Metadata')")).toBeVisible();
 
       // Verify Platform Tools section
@@ -520,6 +520,19 @@ test.describe("Popup", () => {
 
       // Verify record details appear (the detail view shows the record ID with key prefix)
       await expect(page.frameLocator(".insext-popup").locator("text=" + TEST_CONSTANTS.accountRecordId)).toBeVisible({timeout: 1000});
+    });
+
+    test("Show Flow Version Details from the Tooling API", async ({page, extensionId}) => {
+      await initPopupPage(page, extensionId);
+      await waitForObjectsTabToLoad(page);
+
+      const searchInput = page.frameLocator(".insext-popup").locator("input[placeholder*='Record id']");
+      await searchInput.fill(TEST_CONSTANTS.flowId);
+      const flowResult = page.frameLocator(".insext-popup").locator(".slds-dropdown__item").first();
+      await flowResult.waitFor({state: "visible", timeout: 1000});
+      await flowResult.click();
+
+      await expect(page.frameLocator(".insext-popup").locator("text=RecordTrigger InspectorTest")).toBeVisible({timeout: 1000});
     });
 
     test("Show All Data Button", async ({page, extensionId}) => {

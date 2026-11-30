@@ -15,9 +15,15 @@ Field usage (population %) is not calculated here. Each finding links to **Show 
 7. Use **Columns** to choose which field attributes appear in the Data Model table. Object and Field stay visible; the rest is saved in this browser (`objectScannerFieldsToDisplay`), like Show All Data column choices.
 8. Click **Analyze** only if you want hygiene findings.
 
+![Object Scanner with the object picker on the left and the Scan Data Model button](assets/images/object-scanner/object-scanner-select-objects.png)
+
 You can hide the popup button from **Options → User Experience → Show buttons**.
 
-Rule enablement, severity, and thresholds live under **Options → Object Scanner**. Over-customization exposes subscriber custom field, custom relationship, record type, and subscriber custom object warning/error counts. Packaged fields and objects are excluded. Near-duplicate Objects uses a regex for suffixes to strip when grouping names (default `(_2|_old|_backup|_copy|_v2)$`). A capturing group other than the full match is treated as the stem; otherwise the match is removed. Invalid patterns fall back to the default.
+Rule enablement, severity, and thresholds live under **Options → Object Scanner**. Each rule has an enable toggle and a severity (Error / Warning / Info). Some rules also expose a value: the Inactive Picklist Bloat percentage, the Naming Convention regex, the Near-duplicate Objects suffix regex, the Standard Object Replication tokens, and the Over-customization thresholds. **Reset to Defaults** restores the original configuration, and the import/export buttons share a configuration between browsers.
+
+Over-customization exposes subscriber custom field, custom relationship, record type, and subscriber custom object warning/error counts. Packaged fields and objects are excluded. Near-duplicate Objects uses a regex for suffixes to strip when grouping names (default `(_2|_old|_backup|_copy|_v2)$`). A capturing group other than the full match is treated as the stem; otherwise the match is removed. Invalid patterns fall back to the default.
+
+![Options, Object Scanner tab, with rule toggles, severities and thresholds](assets/images/object-scanner/object-scanner-options-rules.png)
 
 ## What it analyzes
 
@@ -49,6 +55,24 @@ PII detection uses Salesforce Data Classification metadata only. It does not gue
 Stop cancels the in-flight scan or analysis. Session cache stores the last object selection and slim findings only, and skips the write if the payload would exceed quota.
 
 The toolbar shows a running **API calls** badge (Salesforce REST calls toward org limits; composite batches count as one) and duration, so you can see the cost of listing objects plus describing and querying field definitions.
+
+### Data Model
+
+![Data Model table listing objects and fields after a scan](assets/images/object-scanner/object-scanner-data-model.png)
+
+Use **Columns** to show or hide field attributes. Object and Field are always visible.
+
+![Columns menu with the field attributes that can be shown or hidden](assets/images/object-scanner/object-scanner-columns.png)
+
+Searching `Account.Name` keeps the Account object, then only its Name field.
+
+![Data Model filtered with the Account.Name search](assets/images/object-scanner/object-scanner-search.png)
+
+### Findings
+
+After **Analyze**, the Findings tab lists each finding with its severity, rule, object, field, and message. Click an object name to open it in Show All Data.
+
+![Findings table after running Analyze](assets/images/object-scanner/object-scanner-findings.png)
 
 ## Export
 

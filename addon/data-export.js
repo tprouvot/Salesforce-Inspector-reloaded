@@ -2123,20 +2123,20 @@ class App extends React.Component {
                     h("button", {tabIndex: 1, disabled: model.isWorking, onClick: this.onExport, title: "Ctrl+Enter / F5", className: "slds-button slds-button_brand"}, "Run Export")
                   ),
                   h("li", {className: "slds-button-group-item"},
-                    h("button", {type: "button", disabled: isQueryEmpty, onClick: this.onOpenSaveModal, title: "Add query to saved history", className: "slds-button slds-button_neutral"}, "Save Query")
+                    h("button", {tabIndex: 2, type: "button", disabled: isQueryEmpty, onClick: this.onOpenSaveModal, title: "Add query to saved history", className: "slds-button slds-button_neutral"}, "Save Query")
                   ),
                   h("li", {className: "slds-button-group-item"},
-                    isOptionEnabled("export-query", this.state.hideButtonsOption) ? h("button", {tabIndex: 2, onClick: this.onCopyQuery, title: "Copy query url", className: "slds-button slds-button_neutral copy-id"}, "Export Query") : null
+                    isOptionEnabled("export-query", this.state.hideButtonsOption) ? h("button", {tabIndex: 3, onClick: this.onCopyQuery, title: "Copy query url", className: "slds-button slds-button_neutral copy-id"}, "Export Query") : null
                   ),
                   h("li", {className: "slds-button-group-item"},
-                    h("button", {tabIndex: 3, onClick: this.onQueryPlan, title: "Run Query Plan", className: "slds-button slds-button_neutral"}, "Query Plan")
+                    h("button", {tabIndex: 4, onClick: this.onQueryPlan, title: "Run Query Plan", className: "slds-button slds-button_neutral"}, "Query Plan")
                   ),
                   h("li", {className: "slds-button-group-item"},
-                    h("a", {tabIndex: 4, className: "slds-button slds-button_neutral", hidden: !model.autocompleteResults.sobjectName, href: model.showDescribeUrl(), target: "_blank", title: "Show field info for the " + model.autocompleteResults.sobjectName + " object"}, model.autocompleteResults.sobjectName + " Field Info")
+                    h("a", {tabIndex: 5, className: "slds-button slds-button_neutral", hidden: !model.autocompleteResults.sobjectName, href: model.showDescribeUrl(), target: "_blank", title: "Show field info for the " + model.autocompleteResults.sobjectName + " object"}, model.autocompleteResults.sobjectName + " Field Info")
                   ),
                   h("li", {className: "slds-button-group-item"},
                     h("div", {className: "slds-dropdown-trigger"},
-                      h("button", {tabIndex: 5, href: "#", className: showSuggestions && model.expandAutocomplete ? "slds-button slds-button_icon slds-button_icon-more toggle contract" : "slds-button slds-button_icon slds-button_icon-more toggle expand", onClick: this.onToggleExpand, title: "Show all suggestions or only the first line"},
+                      h("button", {tabIndex: 6, href: "#", className: showSuggestions && model.expandAutocomplete ? "slds-button slds-button_icon slds-button_icon-more toggle contract" : "slds-button slds-button_icon slds-button_icon-more toggle expand", onClick: this.onToggleExpand, title: "Show all suggestions or only the first line"},
                         h("div", {className: "button-icon"}),
                         h("div", {className: "button-toggle-icon"})
                       )

@@ -93,6 +93,10 @@ test.describe("Data Export", () => {
     await expect(page.locator(".autocomplete-box")).toBeVisible();
     await expect(suggestions).toContainText("Account");
 
+    // Tab from the query editor focuses the first autocomplete suggestion, not Save Query.
+    await queryInput.press("Tab");
+    await expect(suggestions.locator("a").first()).toBeFocused();
+
     // Click suggestion - target the link element specifically with title="Account"
     await page.locator(".autocomplete-results a[title='Account']").first().click();
 

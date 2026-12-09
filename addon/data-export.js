@@ -573,7 +573,7 @@ class Model {
     let isFieldValue = query.substring(0, selStart).match(/\s*[<>=!]+\s*('?[^'\s]*)$/);
 
     // In / Not In clause on picklist field
-    let isInWithValues = query.substring(0, selStart).match(/\s*(?:not\s+)?in\s*\(\s*(?:(?:'[^']*'\s*,\s*)+|')('?[^'\s]*)$/i);
+    let isInWithValues = query.substring(0, selStart).match(/\s+(?:not\s+)?in\s*\(\s*(?:(?:(?:'[^']*'|null)\s*,\s*)+|'|)('?[^'\s]*)$/i);
     let inValuesUtilized = "";
     if (isInWithValues){
       if (isInWithValues[0] && isInWithValues[0].match(/\s*(?:not\s+)?in\s*\(\s*(?:')$/i)){ // extra single quote
@@ -809,7 +809,7 @@ class Model {
           yield {value: "LAST_N_FISCAL_YEARS:n", title: "Starts 12:00:00 on the first day of the last fiscal year and continues through the end of the last day of the previous nth fiscal year. The fiscal year is defined in the company profile under Setup at Company Profile | Fiscal Year.", suffix: " ", rank: 1, autocompleteType: "variable", dataType: ""};
           yield {value: "N_FISCAL_YEARS_AGO:n", title: "Starts at 12:00:00 AM on the first day of the fiscal year n fiscal years ago and continues through the end of the last day of that fiscal year.", suffix: " ", rank: 1, autocompleteType: "variable", dataType: ""};
         }
-        if (field.nillable) {
+        if (field.nillable && !/\bnull\b/i.test(inValuesUtilized)) {
           yield {value: "null", title: "null", suffix: " ", rank: 1, autocompleteType: "null", dataType: ""};
         }
       })

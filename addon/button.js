@@ -1,10 +1,10 @@
 // sfdcBody: normal Salesforce page
 // ApexCSIPage: Developer Console
-// auraLoadingBox: Lightning / Salesforce1
+// auraLoadingBox / auraErrorMask: Lightning / Salesforce1 (auraLoadingBox may already be removed when the script runs)
 // studioBody: Exoperience Builder
 // flowContainer: Flow Debugger
 const visualForceDomains = ["visualforce.com", "vf.force.com"];
-if (document.querySelector("body.sfdcBody, body.ApexCSIPage, #auraLoadingBox, #studioBody, #flowContainer") || visualForceDomains.filter(host => location.host.endsWith(host)).length > 0) {
+if (document.querySelector("body.sfdcBody, body.ApexCSIPage, #auraLoadingBox, #auraErrorMask, #studioBody, #flowContainer") || visualForceDomains.filter(host => location.host.endsWith(host)).length > 0) {
   // We are in a Salesforce org
   chrome.runtime.sendMessage({message: "getSfHost", url: location.href}, sfHost => {
     if (sfHost) {
@@ -234,7 +234,7 @@ function initButton(sfHost, inInspector) {
           insextInitResponse: true,
           sfHost,
           inDevConsole: !!document.querySelector("body.ApexCSIPage"),
-          inLightning: !!document.querySelector("#auraLoadingBox"),
+          inLightning: !!document.querySelector("#auraLoadingBox, #auraErrorMask"),
           inInspector,
         }, "*");
       }

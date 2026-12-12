@@ -83,7 +83,8 @@ const CONFIG = {
   DEFAULT_METADATA_TYPE: "ApexClass",
   DEFAULT_FILTER: "dependedOnBy",
   DEFAULT_EXCLUDE_EXTERNAL_PACKAGES: true,
-  DEFAULT_SHOW_FLAT_VIEW: true
+  DEFAULT_SHOW_FLAT_VIEW: true,
+  MAX_DROPDOWN_RENDERED_ITEMS: 200
 };
 
 let h = React.createElement;
@@ -492,10 +493,12 @@ class Model {
     if (objectIds.length) {
       // Fetch object names in batches to avoid HTTP 414 URI Too Long
       const objRecords = await this._fetchToolingQueryBatched(objectIds, chunk =>
-        `SELECT Id, DeveloperName FROM CustomObject WHERE Id IN ('${chunk.join("','")}')`
+        `SELECT Id, DeveloperName, NamespacePrefix FROM CustomObject WHERE Id IN ('${chunk.join("','")}')`
       );
       objRecords.forEach(obj => {
-        objectNamesById[obj.Id] = obj.DeveloperName;
+        const name = `${obj.NamespacePrefix ? obj.NamespacePrefix + "__" : ""}${obj.DeveloperName}__c`;
+        objectNamesById[obj.Id] = name;
+        objectNamesById[obj.Id.slice(0, 15)] = name;
       });
     }
 
@@ -1211,7 +1214,7 @@ class Model {
       return items.filter(item =>
         (item.fullName || item.name).toLowerCase().includes(lower)
       );
-    }, [searchTerm, this._excludeExternalPackages, this.selectedMetadataType, this.availableMetadataItems.length]);
+    }, [searchTerm, this._excludeExternalPackages, this.selectedMetadataType, this.availableMetadataItems.length, this.availableMetadataItems]);
   }
 
   // For custom dropdown state
@@ -2469,7 +2472,7 @@ class App extends React.Component {
                 filteredItems.length === 0 && h("div", {
                   className: "dep-dropdown-empty"
                 }, "No items found"),
-                filteredItems.map(item =>
+                filteredItems.slice(0, CONFIG.MAX_DROPDOWN_RENDERED_ITEMS).map(item =>
                   h("div", {
                     key: item.id,
                     className: "dep-dropdown-item",
@@ -2481,7 +2484,10 @@ class App extends React.Component {
                     title: item.fullName,
                     onClick: () => { model.setMetadataItem(item); model.closeDropdown(); }
                   }, item.fullName)
-                )
+                ),
+                filteredItems.length > CONFIG.MAX_DROPDOWN_RENDERED_ITEMS && h("div", {
+                  className: "dep-dropdown-empty"
+                }, `Showing first ${CONFIG.MAX_DROPDOWN_RENDERED_ITEMS} of ${filteredItems.length} items (type to search)`)
                 )
               )
             )

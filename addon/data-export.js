@@ -1295,6 +1295,15 @@ function RecordTable(vm) {
     }
   }
 
+  // Prefix cells that a spreadsheet would interpret as formulas with a single quote.
+  // Plain numbers such as -123 or +45.67 are left untouched.
+  function neutralizeSpreadsheetFormula(text) {
+    if (/^[=+\-@\t\r]/.test(text) && !/^[+-]?\d+(?:\.\d+)?$/.test(text)) {
+      return "'" + text;
+    }
+    return text;
+  }
+
   let isVisible = (row, filter) => {
     // If no filter is applied, show all rows
     if (!filter) {
@@ -1348,7 +1357,7 @@ function RecordTable(vm) {
         discoverColumns(record, "", row);
       }
     },
-    csvSerialize: separator => rt.getVisibleTable().map(row => row.map(cell => "\"" + cellToString(cell).split("\"").join("\"\"") + "\"").join(separator)).join("\r\n"),
+    csvSerialize: separator => rt.getVisibleTable().map(row => row.map(cell => "\"" + neutralizeSpreadsheetFormula(cellToString(cell)).split("\"").join("\"\"") + "\"").join(separator)).join("\r\n"),
     updateVisibility() {
       let filter = vm.resultsFilter;
       let countOfVisibleRecords = 0;

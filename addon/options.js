@@ -2152,6 +2152,11 @@ class ScannerRulesEditor extends React.Component {
 
 let h = React.createElement;
 
+// Keys holding OAuth credentials must never be exported or overwritten by an import
+function isSensitiveStorageKey(key) {
+  return [Constants.ACCESS_TOKEN, Constants.CODE_VERIFIER, "_sid"].some(suffix => String(key).endsWith(suffix));
+}
+
 class App extends React.Component {
 
   constructor(props) {
@@ -2179,8 +2184,13 @@ class App extends React.Component {
       }
       filename = `${filterKeys[0]}.json`;
     } else {
-      // Export all localStorage
-      localStorageData = {...localStorage};
+      // Export all localStorage except credentials
+      localStorageData = {};
+      for (const [key, value] of Object.entries({...localStorage})) {
+        if (!isSensitiveStorageKey(key)) {
+          localStorageData[key] = value;
+        }
+      }
     }
 
     const jsonData = JSON.stringify(localStorageData, null, 2);
@@ -2223,11 +2233,11 @@ class App extends React.Component {
         for (const [key, value] of Object.entries(importedData)) {
           if (filterKeys && Array.isArray(filterKeys)) {
             // Only import keys that match the filter
-            if (filterKeys.some(filter => key.startsWith(filter))) {
+            if (!isSensitiveStorageKey(key) && filterKeys.some(filter => key.startsWith(filter))) {
               localStorage.setItem(key, value);
             }
-          } else {
-            // Import all keys
+          } else if (!isSensitiveStorageKey(key)) {
+            // Import all non-sensitive keys
             localStorage.setItem(key, value);
           }
         }

@@ -485,6 +485,112 @@ test.describe("Popup", () => {
   });
 
   test.describe("Objects Tab", () => {
+    test("waits for delayed EntityDefinition batches and caches their objects", async ({context, page, extensionId}) => {
+      let entityDefinitionBatchRequests = 0;
+      let delayEntityDefinitionBatch = true;
+      let failRefreshRequests = false;
+      await page.addInitScript(() => localStorage.setItem("enableSobjectsListCache", "true"));
+      await page.route("**/*", async route => {
+        const url = new URL(route.request().url());
+        if (failRefreshRequests && url.hostname === mockHost && url.pathname.endsWith("/sobjects/")) {
+          await fulfillSuccess(route, {message: "Simulated refresh failure"}, 500);
+          return;
+        }
+        if (url.hostname !== mockHost || !url.pathname.endsWith("/tooling/query")) {
+          await route.fallback();
+          return;
+        }
+
+        const query = url.searchParams.get("q") || "";
+        if (!query.includes("FROM EntityDefinition")) {
+          await route.fallback();
+          return;
+        }
+        if (query.includes("SELECT COUNT() FROM EntityDefinition")) {
+          await fulfillSuccess(route, {totalSize: 1});
+          return;
+        }
+
+        entityDefinitionBatchRequests++;
+        if (delayEntityDefinitionBatch) {
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
+        await fulfillSuccess(route, {
+          totalSize: 1,
+          done: true,
+          records: [{
+            QualifiedApiName: "Delayed_Custom__c",
+            Label: "Delayed Custom",
+            KeyPrefix: "a9Z",
+            DurableId: "Delayed_Custom__c",
+            IsCustomSetting: false,
+            RecordTypesSupported: false,
+            NewUrl: null,
+            IsEverCreatable: true
+          }]
+        });
+      });
+
+      await initPopupPage(page, extensionId);
+      const popup = page.frameLocator(".insext-popup");
+      await popup.locator("input[placeholder*='Record id']").fill("Delayed_Custom__c");
+      await expect(popup.locator(".slds-dropdown__item:has-text('Delayed_Custom__c')").first()).toBeVisible({timeout: 2000});
+
+      const storageKey = `${mockHost}_cache_sobjectsList`;
+      const [background] = context.serviceWorkers();
+      await expect.poll(async () => background.evaluate(async key => (await chrome.storage.local.get(key))[key]?.data, storageKey)).toBeTruthy();
+
+      delayEntityDefinitionBatch = false;
+      failRefreshRequests = true;
+      await initPopupPage(page, extensionId);
+      const reloadedPopup = page.frameLocator(".insext-popup");
+      await reloadedPopup.locator("input[placeholder*='Record id']").fill("Delayed_Custom__c");
+      await expect(reloadedPopup.locator(".slds-dropdown__item:has-text('Delayed_Custom__c')").first()).toBeVisible({timeout: 1000});
+      expect(entityDefinitionBatchRequests).toBeGreaterThanOrEqual(1);
+    });
+
+    test("does not cache a partial list after describeGlobal fails", async ({context, page, extensionId}) => {
+      let failDescribeGlobal = true;
+      await page.addInitScript(() => localStorage.setItem("enableSobjectsListCache", "true"));
+      await page.route("**/*", async route => {
+        const url = new URL(route.request().url());
+        const isDescribeGlobal = url.hostname === mockHost
+          && url.pathname === `/services/data/v${apiVersion}/sobjects/`;
+        if (isDescribeGlobal && failDescribeGlobal) {
+          failDescribeGlobal = false;
+          await fulfillSuccess(route, {message: "Simulated describeGlobal failure"}, 500);
+          return;
+        }
+        await route.fallback();
+      });
+
+      const failedDescribeGlobal = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.hostname === mockHost
+          && url.pathname === `/services/data/v${apiVersion}/sobjects/`
+          && response.status() === 500;
+      });
+      const entityBatch = page.waitForResponse(response =>
+        response.url().includes("/tooling/query")
+        && decodeURIComponent(response.url()).includes("ORDER BY QualifiedApiName")
+        && response.status() === 200
+      );
+
+      await initPopupPage(page, extensionId);
+      await Promise.all([failedDescribeGlobal, entityBatch]);
+      await expect(page.frameLocator(".insext-popup").locator("input[placeholder*='Record id']")).toBeVisible();
+
+      const storageKey = `${mockHost}_cache_sobjectsList`;
+      const [background] = context.serviceWorkers();
+      const incompleteCache = await background.evaluate(async key => (await chrome.storage.local.get(key))[key], storageKey);
+      expect(incompleteCache).toBeUndefined();
+
+      await initPopupPage(page, extensionId);
+      const recoveredPopup = page.frameLocator(".insext-popup");
+      await recoveredPopup.locator("input[placeholder*='Record id']").fill("Contact");
+      await expect(recoveredPopup.locator(".slds-dropdown__item:has-text('Contact')").first()).toBeVisible({timeout: 1000});
+    });
+
     test("Search and Select Object", async ({page, extensionId}) => {
       await initPopupPage(page, extensionId);
 

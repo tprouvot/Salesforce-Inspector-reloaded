@@ -268,8 +268,11 @@ class App extends React.PureComponent {
     });
   }
   onShortcutKey(e) {
-    // Only trigger shortcuts for single key presses (no modifier keys)
-    if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) {
+    if (e.shiftKey || ((e.ctrlKey || e.metaKey) && e.altKey)) {
+      return;
+    }
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if ((e.ctrlKey || e.metaKey) && ["a", "c", "x", "v", "z", "y"].includes(key)) {
       return;
     }
     const refs = this.refs;
@@ -295,11 +298,11 @@ class App extends React.PureComponent {
       r: ["tab", "orgTab"],
       Escape: ["", "quit"],
     };
-    if (!actionMap[e.key]) {
+    if (!actionMap[key]) {
       return;
     }
     e.preventDefault();
-    const [action, target] = actionMap[e.key];
+    const [action, target] = actionMap[key];
     if (target === "quit") {
       closePopup();
       return;
@@ -2820,7 +2823,9 @@ class AllDataBoxOrg extends React.PureComponent {
     if (!orgInfo) {
       orgInfo = await setOrgInfo(sfHost);
     }
-    this.setInstanceStatus(orgInfo.InstanceName, sfHost);
+    if (orgInfo?.InstanceName) {
+      this.setInstanceStatus(orgInfo.InstanceName, sfHost);
+    }
   }
 
   contextOrgId() {
@@ -2998,7 +3003,7 @@ class AllDataBoxOrg extends React.PureComponent {
                     "Org Id"
                   )
                 ),
-                h("td", {}, orgInfo?.Id.substring(0, 15))
+                h("td", {}, orgInfo?.Id?.substring(0, 15))
               ),
               h(
                 "tr",

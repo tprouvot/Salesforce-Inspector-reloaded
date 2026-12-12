@@ -63,8 +63,11 @@ const SHORTCUT_METADATA_MOCKS = [
 
 test.describe("Popup", () => {
   const {mockHost, mockToken, apiVersion} = TEST_CONSTANTS;
+  let organizationQueryResponse;
 
   test.beforeEach(async ({context}) => {
+    organizationQueryResponse = undefined;
+
     // 1. Inject Fake Session Data and Mock Parent Window
     await injectSessionData(context, {
       host: mockHost,
@@ -156,6 +159,15 @@ test.describe("Popup", () => {
       const request = route.request();
       const url = request.url();
       const method = request.method();
+
+      if (organizationQueryResponse && url.includes(mockHost) && url.includes("Organization")) {
+        await route.fulfill({
+          status: organizationQueryResponse.status,
+          contentType: "application/json",
+          body: JSON.stringify(organizationQueryResponse.body)
+        });
+        return;
+      }
 
       // REST API - Composite Query (user details + Shortcut tab metadata search).
       // Handled before routeMock() because test-mock.js has a generic composite fallback
@@ -436,6 +448,49 @@ test.describe("Popup", () => {
       // Verify href contains data-import.html
       const href = await importLink.getAttribute("href");
       expect(href).toContain("data-import.html");
+    });
+
+    test("Alt+i activates Data Import", async ({page, extensionId}) => {
+      await initPopupPage(page, extensionId);
+      const frame = page.frameLocator(".insext-popup");
+      const importLink = frame.locator("a[href*='data-import.html']");
+      await importLink.evaluate(element => {
+        element.addEventListener("click", event => event.preventDefault(), {once: true});
+        element.dataset.shortcutClicked = "false";
+        element.addEventListener("click", () => element.dataset.shortcutClicked = "true");
+      });
+
+      await frame.locator("body").press("Alt+i");
+
+      await expect(importLink).toHaveAttribute("data-shortcut-clicked", "true");
+    });
+
+    test("Ctrl+e sets Data Export target to a new tab", async ({page, extensionId}) => {
+      await initPopupPage(page, extensionId);
+      const frame = page.frameLocator(".insext-popup");
+      const exportLink = frame.locator("a[href*='data-export.html']");
+      await exportLink.evaluate(element => element.addEventListener("click", event => event.preventDefault(), {once: true}));
+
+      await frame.locator("body").press("Control+e");
+
+      await expect(exportLink).toHaveAttribute("target", "_blank");
+    });
+
+    test("Ctrl+c does not activate Dependencies Explorer", async ({page, extensionId}) => {
+      await initPopupPage(page, extensionId);
+      const frame = page.frameLocator(".insext-popup");
+      const dependenciesLink = frame.locator("a[href*='dependencies-explorer.html']");
+      await dependenciesLink.evaluate(element => {
+        element.dataset.shortcutClicked = "false";
+        element.addEventListener("click", event => {
+          event.preventDefault();
+          element.dataset.shortcutClicked = "true";
+        });
+      });
+
+      await frame.locator("body").press("Control+c");
+
+      await expect(dependenciesLink).toHaveAttribute("data-shortcut-clicked", "false");
     });
 
     test("Click REST Explorer Link", async ({page, extensionId}) => {
@@ -960,5 +1015,22 @@ test.describe("Popup", () => {
       // Verify Delete All ApexLogs button exists
       await expect(page.frameLocator(".insext-popup").locator("a#deleteLogs:has-text('Delete All ApexLogs')")).toBeVisible({timeout: 1000});
     });
+
+    for (const response of [
+      {name: "HTTP 403", status: 403, body: [{message: "Forbidden", errorCode: "FORBIDDEN"}]},
+      {name: "empty records", status: 200, body: {totalSize: 0, done: true, records: []}}
+    ]) {
+      test(`Keeps popup rendered when Organization query returns ${response.name}`, async ({page, extensionId}) => {
+        const pageErrors = [];
+        page.on("pageerror", error => pageErrors.push(error));
+        organizationQueryResponse = response;
+
+        await initPopupPage(page, extensionId);
+        await page.frameLocator(".insext-popup").locator(".slds-tabs_scoped__item:has-text('Org')").click();
+
+        await expect(page.frameLocator(".insext-popup").locator("a#deleteLogs:has-text('Delete All ApexLogs')")).toBeVisible();
+        expect(pageErrors).toHaveLength(0);
+      });
+    }
   });
 });

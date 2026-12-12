@@ -203,9 +203,15 @@ export async function getLatestApiVersionFromOrg(sfHost) {
 export async function setOrgInfo(sfHost) {
   let orgInfo = JSON.parse(sessionStorage.getItem(sfHost + "_orgInfo"));
   if (orgInfo == null) {
-    const res = await sfConn.rest("/services/data/v" + apiVersion + "/query/?q=SELECT+Id,InstanceName,OrganizationType+FROM+Organization");
-    orgInfo = res.records[0];
-    sessionStorage.setItem(sfHost + "_orgInfo", JSON.stringify(orgInfo));
+    const res = await sfConn.rest("/services/data/v" + apiVersion + "/query/?q=SELECT+Id,+IsSandbox,+InstanceName,+OrganizationType,+TrialExpirationDate+FROM+Organization");
+    const record = res?.records?.[0];
+    if (record) {
+      orgInfo = record;
+      sessionStorage.setItem(sfHost + "_orgInfo", JSON.stringify(orgInfo));
+      localStorage.setItem(sfHost + "_isSandbox", record.IsSandbox);
+      localStorage.setItem(sfHost + "_orgInstance", record.InstanceName);
+      localStorage.setItem(sfHost + "_trialExpirationDate", record.TrialExpirationDate);
+    }
   }
   return orgInfo;
 }

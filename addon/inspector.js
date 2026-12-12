@@ -15,7 +15,7 @@ function getCallOptionsClientId() {
 
 export let sfConn = {
 
-  async getSession(sfHost) {
+  async getSession(sfHost, options = {}) {
     const url = new URL(window.location.href);
     const searchParams = new URLSearchParams(url.search);
     const authorizationCode = searchParams.get("code");
@@ -72,11 +72,15 @@ export let sfConn = {
         this.sessionId = message.key;
       }
     }
-    if (localStorage.getItem(sfHost + "_trialExpirationDate") == null) {
-      sfConn.rest("/services/data/v" + apiVersion + "/query/?q=SELECT+IsSandbox,+InstanceName+,TrialExpirationDate+FROM+Organization").then(res => {
-        localStorage.setItem(sfHost + "_isSandbox", res.records[0].IsSandbox);
-        localStorage.setItem(sfHost + "_orgInstance", res.records[0].InstanceName);
-        localStorage.setItem(sfHost + "_trialExpirationDate", res.records[0].TrialExpirationDate);
+    if (!options.deferOrgInfo && localStorage.getItem(sfHost + "_trialExpirationDate") == null) {
+      sfConn.rest("/services/data/v" + apiVersion + "/query/?q=SELECT+Id,+IsSandbox,+InstanceName,+OrganizationType,+TrialExpirationDate+FROM+Organization").then(res => {
+        if (res?.records?.[0]) {
+          const org = res.records[0];
+          localStorage.setItem(sfHost + "_isSandbox", org.IsSandbox);
+          localStorage.setItem(sfHost + "_orgInstance", org.InstanceName);
+          localStorage.setItem(sfHost + "_trialExpirationDate", org.TrialExpirationDate);
+          sessionStorage.setItem(sfHost + "_orgInfo", JSON.stringify(org));
+        }
       });
     }
     return this.sessionId;

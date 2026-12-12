@@ -204,7 +204,7 @@ export async function setOrgInfo(sfHost) {
   let orgInfo = JSON.parse(sessionStorage.getItem(sfHost + "_orgInfo"));
   if (orgInfo == null) {
     try {
-      const res = await sfConn.rest("/services/data/v" + apiVersion + "/query/?q=SELECT+Id,InstanceName,OrganizationType+FROM+Organization");
+      const res = await sfConn.rest("/services/data/v" + apiVersion + "/query/?q=SELECT+Id,InstanceName,OrganizationType+FROM+Organization", {suppressSessionError: true});
       orgInfo = res?.records?.[0];
       if (orgInfo == null) {
         return null;

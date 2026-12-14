@@ -147,6 +147,59 @@ test.describe("Flow Scanner", () => {
     await expect(hasFlowContent).toBe(true);
   });
 
+  test("Flow description renders HTML as plain text", async ({context, page, extensionId}) => {
+    const probe = "<img id=\"sir-xss-probe\" src=x onerror=\"window.__xss=1\">";
+    // Registered after beforeEach, so it takes precedence for the tooling composite call
+    await context.route("**/tooling/composite**", async route => {
+      if (route.request().method() !== "POST") {
+        await route.fallback();
+        return;
+      }
+      const body = route.request().postDataJSON();
+      const responses = (body.compositeRequest || []).map(req => {
+        if (req.referenceId === "flow") {
+          return {
+            referenceId: "flow",
+            httpStatusCode: 200,
+            body: {
+              records: [{
+                Id: TEST_CONSTANTS.flowId,
+                Metadata: {
+                  apiVersion: 58,
+                  label: "Test Flow",
+                  processType: "Flow",
+                  status: "Active",
+                  description: `Line 1\n${probe}`
+                }
+              }]
+            }
+          };
+        }
+        return {
+          referenceId: req.referenceId,
+          httpStatusCode: 200,
+          body: {
+            records: [
+              {Id: TEST_CONSTANTS.flowId, VersionNumber: 1, Status: "Active"}
+            ]
+          }
+        };
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({compositeResponse: responses})
+      });
+    });
+
+    await initFlowScannerPage(page, extensionId, mockHost, TEST_CONSTANTS.flowDefId, TEST_CONSTANTS.flowId);
+
+    const description = page.locator(".flow-description");
+    await expect(description).toContainText(probe);
+    await expect(page.locator("#sir-xss-probe")).toHaveCount(0);
+    expect(await page.evaluate(() => window.__xss)).toBeUndefined();
+  });
+
   test("Display Scan Results", async ({page, extensionId}) => {
     await initFlowScannerPage(page, extensionId, mockHost, TEST_CONSTANTS.flowDefId, TEST_CONSTANTS.flowId);
 

@@ -661,6 +661,68 @@ test.describe("Options", () => {
       expect(download.suggestedFilename()).toBe("reloadedConfiguration.json");
     });
 
+    test("Export Options excludes access tokens and code verifiers", async ({page, extensionId}) => {
+      await page.goto(`chrome-extension://${extensionId}/options.html?host=${mockHost}`);
+      await page.waitForSelector("button[title='Export Options']", {timeout: 1000});
+
+      await page.evaluate(host => {
+        localStorage.setItem(`${host}_access_token`, "secret-token");
+        localStorage.setItem(`${host}_code_verifier`, "secret-verifier");
+        localStorage.setItem("popupDarkTheme", "true");
+      }, mockHost);
+
+      const downloadPromise = page.waitForEvent("download");
+      await page.locator("button[title='Export Options']").click();
+      const download = await downloadPromise;
+      expect(download.suggestedFilename()).toBe("reloadedConfiguration.json");
+
+      const fs = await import("fs");
+      const raw = fs.readFileSync(await download.path(), "utf-8");
+      const content = JSON.parse(raw);
+      expect(content.popupDarkTheme).toBe("true");
+      expect(Object.keys(content).filter(k => k.endsWith("_access_token") || k.endsWith("_code_verifier"))).toEqual([]);
+      expect(raw).not.toContain("secret-token");
+      expect(raw).not.toContain("secret-verifier");
+    });
+
+    test("Import Options ignores access tokens", async ({page, extensionId}) => {
+      await page.goto(`chrome-extension://${extensionId}/options.html?host=${mockHost}`);
+      await page.waitForSelector("button[title='Import Options']", {timeout: 1000});
+
+      await page.evaluate(host => {
+        localStorage.setItem(`${host}_access_token`, "original-token");
+      }, mockHost);
+
+      const fs = await import("fs");
+      const path = await import("path");
+      const os = await import("os");
+      const tempFile = path.join(os.tmpdir(), "test-options-sensitive.json");
+      fs.writeFileSync(tempFile, JSON.stringify({
+        [`${mockHost}_access_token`]: "injected-token",
+        [`${mockHost}_code_verifier`]: "injected-verifier",
+        "popupDarkTheme": "false"
+      }));
+
+      try {
+        await page.locator("input[type='file']").setInputFiles(tempFile);
+      } finally {
+        if (fs.existsSync(tempFile)) {
+          fs.unlinkSync(tempFile);
+        }
+      }
+
+      await expect(page.locator("text=Options Imported Successfully!")).toBeVisible({timeout: 5000});
+
+      const stored = await page.evaluate(host => ({
+        token: localStorage.getItem(`${host}_access_token`),
+        verifier: localStorage.getItem(`${host}_code_verifier`),
+        theme: localStorage.getItem("popupDarkTheme")
+      }), mockHost);
+      expect(stored.token).toBe("original-token");
+      expect(stored.verifier).toBeNull();
+      expect(stored.theme).toBe("false");
+    });
+
     test("Import Options", async ({page, extensionId}) => {
       await page.goto(`chrome-extension://${extensionId}/options.html?host=${mockHost}`);
 

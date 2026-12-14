@@ -161,6 +161,44 @@ test.describe("Data Export", () => {
     expect(clipboardContent).toContain('"' + id + '","' + name + '"');
   });
 
+  test("Copy as CSV neutralizes spreadsheet formula prefixes", async ({page, context, extensionId}) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const attributes = {type: "Account"};
+    // Registered after the generic mock, so it takes precedence for SOQL queries
+    await context.route(new RegExp(`/services/data/v${apiVersion}/query/?\\?q=`), async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          totalSize: 4,
+          done: true,
+          records: [
+            {attributes, Name: "=cmd|' /C calc'!A0"},
+            {attributes, Name: "@SUM(A1:A2)"},
+            {attributes, Name: "Test Account 1"},
+            {attributes, Name: "-42.5"}
+          ]
+        })
+      });
+    });
+
+    await page.goto(`chrome-extension://${extensionId}/data-export.html?host=${mockHost}`);
+    await page.waitForSelector("textarea#query", {timeout: 2000});
+    await page.locator("textarea#query").fill("SELECT Name FROM Account");
+    await page.click("button:has-text('Run Export')");
+    await expect(page.locator(".result-status")).toContainText("Exported 4 records", {timeout: 2000});
+
+    await page.click("button:has-text('Copy (CSV)')");
+    const clipboardContent = await page.evaluate(() => navigator.clipboard.readText());
+
+    expect(clipboardContent).toContain("\"'=cmd|' /C calc'!A0\"");
+    expect(clipboardContent).toContain("\"'@SUM(A1:A2)\"");
+    expect(clipboardContent).toContain("\"Test Account 1\"");
+    expect(clipboardContent).not.toContain("\"'Test Account 1\"");
+    expect(clipboardContent).toContain("\"-42.5\"");
+    expect(clipboardContent).not.toContain("\"'-42.5\"");
+  });
+
   test("Query Editor Uses SOQL, SOSL and GraphQL Colouring", async ({page, extensionId}) => {
     await page.goto(`chrome-extension://${extensionId}/data-export.html?host=${mockHost}`);
     await page.waitForSelector("textarea#query", {timeout: 2000});

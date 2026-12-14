@@ -1240,10 +1240,8 @@ function FlowInfoSection(props) {
               role: "button",
               tabIndex: "0",
               "aria-label": "Click to toggle description visibility",
-              dangerouslySetInnerHTML: {
-                __html: (flow.xmlData?.description || "No description provided").replace(/\n/g, "<br>")
-              }
-            })
+              style: {whiteSpace: "pre-line"}
+            }, flow.xmlData?.description || "No description provided")
           )
         )
       )

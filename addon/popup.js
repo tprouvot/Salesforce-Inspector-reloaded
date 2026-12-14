@@ -85,7 +85,7 @@ function showApiName(e) {
 function init({sfHost, inDevConsole, inLightning, inInspector}) {
   let addonVersion = chrome.runtime.getManifest().version_name;
 
-  sfConn.getSession(sfHost).then(() => {
+  sfConn.getSession(sfHost, {deferOrgInfo: !inInspector}).then(() => {
     ReactDOM.render(
       h(App, {
         sfHost,
@@ -185,6 +185,9 @@ class App extends React.PureComponent {
     if (e.source == parent && e.data) {
       if (e.data.insextUpdateRecordId) {
         let {locationHref} = e.data;
+        if (!this.state.isPopupExpanded && localStorage.getItem(this.props.sfHost + "_trialExpirationDate") == null) {
+          setOrgInfo(this.props.sfHost);
+        }
         this.setState({
           isInSetup: locationHref.includes("/lightning/setup/"),
           contextUrl: locationHref,
@@ -339,7 +342,6 @@ class App extends React.PureComponent {
     addEventListener("message", this.onContextUrlMessage);
     addEventListener("keydown", this.onShortcutKey);
     parent.postMessage({insextLoaded: true}, "*");
-    setOrgInfo(this.props.sfHost);
   }
   componentWillUnmount() {
     removeEventListener("message", this.onContextUrlMessage);

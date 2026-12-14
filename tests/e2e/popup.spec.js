@@ -1,3 +1,5 @@
+import {readFileSync} from "node:fs";
+import {resolve} from "node:path";
 import {test, expect} from "./fixtures";
 import {
   TEST_CONSTANTS,
@@ -959,6 +961,65 @@ test.describe("Popup", () => {
 
       // Verify Delete All ApexLogs button exists
       await expect(page.frameLocator(".insext-popup").locator("a#deleteLogs:has-text('Delete All ApexLogs')")).toBeVisible({timeout: 1000});
+    });
+
+    // Issue #1178: Organization metadata must not be queried until the popup is opened
+    async function trackOrgQueries(page) {
+      // Start from an empty org cache in every frame (host page and popup iframe)
+      await page.addInitScript(() => {
+        for (const storage of [window.localStorage, window.sessionStorage]) {
+          for (const key of Object.keys(storage)) {
+            if (key.endsWith("_trialExpirationDate") || key.endsWith("_orgInfo")) {
+              storage.removeItem(key);
+            }
+          }
+        }
+      });
+      // test-popup.js hardcodes initButton(sfHost, true) (inInspector = true), which would
+      // legitimately fetch org info eagerly. A real Salesforce host page runs with
+      // inInspector = false, so serve the harness script with that value.
+      await page.route("**/test-popup.js", async route => {
+        const source = readFileSync(resolve(process.cwd(), "addon/test-popup.js"), "utf8");
+        await route.fulfill({
+          status: 200,
+          contentType: "text/javascript",
+          body: source.replace("initButton(sfHost, true)", "initButton(sfHost, false)")
+        });
+      });
+      const orgQueries = [];
+      page.context().on("request", request => {
+        const url = request.url().toLowerCase();
+        if (url.includes("/query/") && (url.includes("from organization") || url.includes("from+organization") || url.includes("from%20organization"))) {
+          orgQueries.push(url);
+        }
+      });
+      return orgQueries;
+    }
+
+    test("No Organization query before popup is opened", async ({page, extensionId}) => {
+      const orgQueries = await trackOrgQueries(page);
+
+      await page.goto(`chrome-extension://${extensionId}/test-popup.html?host=${mockHost}`);
+      await page.locator(".insext-btn").waitFor({state: "attached"});
+      await page.locator(".insext-popup").waitFor({state: "attached"});
+      await page.waitForTimeout(500);
+
+      expect(orgQueries).toHaveLength(0);
+    });
+
+    test("At most one Organization query when opening popup and Org tab", async ({page, extensionId}) => {
+      const orgQueries = await trackOrgQueries(page);
+
+      await initPopupPage(page, extensionId);
+      const frame = page.frameLocator(".insext-popup");
+      await frame.locator(".slds-tabs_scoped__item:has-text('Org')").click();
+
+      await expect(frame.locator("text=00D000000000000").first()).toBeVisible({timeout: 5000});
+      await expect(frame.locator("text=NA1").first()).toBeVisible({timeout: 5000});
+      await expect(frame.locator("text=Enterprise Edition").first()).toBeVisible({timeout: 5000});
+      await page.waitForTimeout(500);
+
+      expect(orgQueries.length).toBeLessThanOrEqual(1);
     });
   });
 });

@@ -935,6 +935,7 @@ export async function getSobjectsList(sfHost) {
 async function fetchSobjectsList(sfHost, currentFetch, cacheEnabled, cachedSobjectsList, lastFetch) {
   try {
     const entityMap = new Map();
+    let fetchHadError = false;
 
     //if we have cached data, we need to add it to the entity map
     if (cachedSobjectsList && cachedSobjectsList.length > 0) {
@@ -1031,6 +1032,7 @@ async function fetchSobjectsList(sfHost, currentFetch, cacheEnabled, cachedSobje
           }
         }
       } catch (err) {
+        fetchHadError = true;
         console.error("list " + api + " sobjects", err);
       }
     }
@@ -1047,9 +1049,10 @@ async function fetchSobjectsList(sfHost, currentFetch, cacheEnabled, cachedSobje
         .rest(`/services/data/v${apiVersion}/tooling/query?q=${encodeURIComponent("SELECT COUNT() FROM EntityDefinition")}`)
         .then((res) => {
           const entityNb = res.totalSize;
+          const bucketPromises = [];
           for (let bucket = 0; bucket < Math.ceil(entityNb / batchSize); bucket++) {
             const query = `SELECT QualifiedApiName, Label, KeyPrefix, DurableId, IsCustomSetting, RecordTypesSupported, NewUrl, IsEverCreatable FROM EntityDefinition ORDER BY QualifiedApiName LIMIT ${batchSize} OFFSET ${bucket * batchSize}`;
-            sfConn
+            bucketPromises.push(sfConn
               .rest(`/services/data/v${apiVersion}/tooling/query?q=${encodeURIComponent(query)}`)
               .then((respEntity) => {
                 for (let record of respEntity.records) {
@@ -1073,11 +1076,14 @@ async function fetchSobjectsList(sfHost, currentFetch, cacheEnabled, cachedSobje
                 }
               })
               .catch((err) => {
+                fetchHadError = true;
                 console.error("list entity definitions: ", err);
-              });
+              }));
           }
+          return Promise.all(bucketPromises);
         })
         .catch((err) => {
+          fetchHadError = true;
           console.error("count entity definitions: ", err);
         });
     }
@@ -1099,13 +1105,13 @@ async function fetchSobjectsList(sfHost, currentFetch, cacheEnabled, cachedSobje
 
     const sobjectsList = Array.from(entityMap.values());
 
-    if (cacheEnabled && sobjectsList?.length > 0) {
+    if (cacheEnabled && !fetchHadError && sobjectsList?.length > 0) {
       await DataCache.setCachedData(Constants.CACHE_SOBJECTS_LIST, sfHost, sobjectsList, true, true, currentFetch, true);
-      //dispatch event when delta cache is set
-      window.dispatchEvent(new CustomEvent(Constants.SOBJECTS_LIST_REFRESHED_EVENT, {
-        detail: {sfHost, sobjectsList}
-      }));
     }
+
+    window.dispatchEvent(new CustomEvent(Constants.SOBJECTS_LIST_REFRESHED_EVENT, {
+      detail: {sfHost, sobjectsList}
+    }));
 
     return sobjectsList;
   } catch (err) {

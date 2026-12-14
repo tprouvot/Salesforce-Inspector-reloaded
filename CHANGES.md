@@ -2,6 +2,7 @@
 
 ## Version 2.1
 
+- `Show All Data` Add `Formula Prettifier` for formula fields: format and syntax-highlight the formula in an SLDS modal, hover tokens to evaluate field/function values against the current record, and copy or edit the formula [feature #1497](https://github.com/tprouvot/Salesforce-Inspector-reloaded/issues/1497) (contribution by [Aymen Imtiaz](https://github.com/AymenImtiaz) and [Amol Bhalmey](https://github.com/amolbhalmey))
 - `Data Export` Fix Copy (JSON) ignoring the results filter: only the filtered records are now copied, consistent with Copy (CSV/Excel) [issue #1348](https://github.com/tprouvot/Salesforce-Inspector-reloaded/issues/1348) (contribution by [Beatriz Barguil](https://github.com/BeBarguil))
 - `Metadata Retrieve` Refresh the interface with improved styling, remove the page-load overlay, adjust page height to reduce clipping and unnecessary scrolling, improve in-modal loading, fix row stripe alignment in the package.xml panel, and use DOM-based XML formatting [feature/issue #1474](https://github.com/tprouvot/Salesforce-Inspector-reloaded/pull/1474) (contribution by [Prem Kumar](https://github.com/prem-k-r))
 - `Popup` Display Flow record details, including Id, Name, Created, and Modified information [feature #1471](https://github.com/tprouvot/Salesforce-Inspector-reloaded/issues/1471) (contribution by [Prem Kumar](https://github.com/prem-k-r))

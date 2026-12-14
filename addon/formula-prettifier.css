@@ -1,0 +1,927 @@
+/* Formula Prettifier (Show All Data → field actions → Prettify formula).
+   Layout, buttons, modal and tooltips use SLDS classes; this file only adds what
+   SLDS has no equivalent for: the syntax-highlighting theme (token and bracket
+   colors), the code-editor layout (line gutter, indent guides, collapsing), the
+   hover-evaluation tooltip, and small adjustments to fit the panel in the SLDS
+   modal. Every selector is scoped to Prettifier classes, so nothing here
+   restyles the rest of the Inspect page. */
+
+/* ========================================
+   Theme Colors
+   ======================================== */
+:root {
+  --primary-color: rebeccapurple;
+  --primary-hover: rgb(90, 44, 135);
+  --background-light: #f3f3f3;
+  --background-white: #ffffff;
+  --border-color: #dddbda;
+  --border-radius: 4px;
+  --spacing-small: 0.5rem;
+  --spacing-medium: 1rem;
+  --text-muted: #999;
+  /* Monospace stack — kept identical to the original AppExchange app. */
+  --fp-mono: 'Courier New', Consolas, Monaco, monospace;
+}
+
+/* ========================================
+   Text Selection
+   ======================================== */
+.formula-output ::selection {
+  background-color: rgba(102, 51, 153, 0.3);
+  color: inherit;
+}
+
+.formula-output {
+  cursor: text;
+}
+
+.formula-line {
+  user-select: text;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  cursor: text;
+}
+
+/* Prevent line numbers and gutter from being visually highlighted when selecting */
+.line-gutter,
+.line-number,
+.gutter-arrow-space,
+.gutter-collapse-toggle {
+  user-select: none;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  cursor: default;
+}
+
+/* ========================================
+   Output Section
+   ======================================== */
+.output-section {
+  background: var(--background-light);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  padding: var(--spacing-medium) 0;
+}
+
+.output-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--spacing-small);
+  padding: 0 var(--spacing-medium);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-small);
+}
+
+.formula-result-badge {
+  display: flex;
+  align-items: flex-start;        /* label stays top-aligned when the value wraps */
+  gap: 6px;
+  padding: 6px 12px;
+  max-width: 70ch;                /* roomy; wraps to multiple lines beyond this */
+  min-width: 0;
+  background: linear-gradient(135deg, rgba(102, 51, 153, 0.08) 0%, rgba(102, 51, 153, 0.04) 100%);
+  border: 1px solid rgba(102, 51, 153, 0.2);
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.result-label {
+  color: #706e6b;
+  font-weight: 500;
+  flex: 0 0 auto;
+  line-height: 1.4;
+}
+
+/* Show the FULL result value — wrap to multiple lines when it's too long to fit
+   on one, rather than truncating with an ellipsis. */
+.result-value {
+  color: rebeccapurple;
+  font-weight: 600;
+  font-family: var(--fp-mono);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.4;
+}
+
+.result-image {
+  max-height: 20px;
+  vertical-align: middle;
+}
+
+.result-hyperlink {
+  color: var(--primary-color);
+  font-weight: 600;
+  text-decoration: underline;
+  transition: opacity 0.2s ease;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.4;
+}
+
+.result-hyperlink:hover {
+  opacity: 0.8;
+}
+
+/* Header title: sparkles icon + "Prettified Formula" heading, left-aligned. */
+.output-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary-color);
+  flex: 0 0 auto;
+}
+.output-title .slds-text-heading_small {
+  color: #080707;
+  font-weight: 600;
+}
+.output-title .fp-icon {
+  fill: var(--primary-color);
+}
+
+.result-loading {
+  color: #706e6b;
+  font-style: italic;
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ========================================
+   Buttons
+   ======================================== */
+.copy-button-container {
+  position: relative;
+  display: inline-block;
+}
+
+.copy-button {
+  --slds-c-icon-color-foreground: var(--primary-color);
+  color: var(--primary-color);
+}
+
+.copy-button:hover:not([disabled]) {
+  --slds-c-icon-color-foreground: var(--primary-hover);
+  color: var(--primary-hover);
+}
+
+/* Inline SVG icons (copy/refresh/setup) render in the app's purple via
+   currentColor; give them a consistent icon size. */
+.fp-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+  vertical-align: middle;
+}
+.copy-button, .refresh-button, .setup-button {
+  color: var(--primary-color);
+}
+.copy-button:hover:not([disabled]),
+.refresh-button:hover:not([disabled]),
+.setup-button:hover:not([disabled]) {
+  color: var(--primary-hover);
+}
+.copied-tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--primary-color);
+  color: white;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  margin-bottom: 5px;
+  animation: tooltipFadeIn 0.3s ease;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  font-weight: 500;
+}
+
+.copied-tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+  border-top-color: var(--primary-color);
+}
+
+@keyframes tooltipFadeIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+.refresh-button {
+  --slds-c-icon-color-foreground: var(--primary-color);
+}
+
+.refresh-button:hover:not([disabled]) {
+  --slds-c-icon-color-foreground: var(--primary-hover);
+}
+
+.formula-output {
+  font-family: var(--fp-mono);
+  font-size: 14px;
+  line-height: 1.4;
+  background: var(--background-white);
+  border-radius: var(--border-radius);
+  overflow: visible;
+}
+
+/* IDE-style line container */
+.formula-line-container {
+  display: flex;
+  min-height: 18px;
+}
+
+.formula-line-container[data-hidden="true"] {
+  display: none;
+}
+
+.formula-line-container:hover {
+  background: rgba(148, 90, 209, 0.05);
+}
+
+/* Line number gutter */
+.line-gutter {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 32px;
+  width: 32px;
+  padding: 0 2px;
+  background: var(--background-light);
+  border-right: 1px solid #e0e0e0;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+.line-number {
+  color: #999;
+  font-size: 10px;
+  text-align: right;
+  min-width: 14px;
+}
+
+.gutter-arrow-space {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gutter-collapse-toggle {
+  cursor: pointer;
+  color: #999;
+  font-size: 10px;
+  width: 12px;
+  height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.gutter-collapse-toggle[data-is-collapsed="true"] {
+  opacity: 1;
+}
+
+.formula-output:has(.line-gutter:hover) .gutter-collapse-toggle {
+  opacity: 1;
+}
+
+.gutter-collapse-toggle:hover {
+  background: rgba(148, 90, 209, 0.15);
+  border-radius: 2px;
+  color: var(--primary-color);
+}
+
+.formula-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  flex: 1;
+  padding: 0 var(--spacing-small) 0 var(--spacing-small);
+  position: relative;
+}
+
+/* Dynamic indent guide lines (one faint vertical rule per nesting depth), ported
+   from the app. The app drives width with a --indent-depth CSS var, but React 15
+   drops custom properties from inline styles, so we key the visible width off the
+   data-indent attribute instead (TAB_SIZE = 4ch). */
+.formula-line[data-indent] {
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(128, 128, 128, 0.15) 0,
+    rgba(128, 128, 128, 0.15) 1px,
+    transparent 1px,
+    transparent 4ch
+  );
+  background-position: 0 0;
+  background-repeat: no-repeat;
+}
+.formula-line[data-indent="0"] { background-image: none; }
+.formula-line[data-indent="1"] { background-size: 4ch 100%; }
+.formula-line[data-indent="2"] { background-size: 8ch 100%; }
+.formula-line[data-indent="3"] { background-size: 12ch 100%; }
+.formula-line[data-indent="4"] { background-size: 16ch 100%; }
+.formula-line[data-indent="5"] { background-size: 20ch 100%; }
+.formula-line[data-indent="6"] { background-size: 24ch 100%; }
+.formula-line[data-indent="7"] { background-size: 28ch 100%; }
+.formula-line[data-indent="8"] { background-size: 32ch 100%; }
+.formula-line[data-indent="9"] { background-size: 36ch 100%; }
+.formula-line[data-indent="10"] { background-size: 40ch 100%; }
+.formula-line[data-indent="11"] { background-size: 44ch 100%; }
+.formula-line[data-indent="12"] { background-size: 48ch 100%; }
+
+/* ========================================
+   Syntax Highlighting Colors
+   ======================================== */
+:root {
+  --token-function: #945ad1ee;
+  --token-field: #49b3e4;
+  --token-number: #6f81e7;
+  --token-string: #67ba90;
+  --token-operator: #c21ddb;
+  --token-text: #e5b275;
+  --bracket-violet: #945ad1ee;
+  --bracket-indigo: #6f81e7;
+  --bracket-blue: #49b3e4;
+  --bracket-green: #67ba90;
+  --bracket-yellow: #d7c876;
+  --bracket-orange: #e5b275;
+  --bracket-red: #df7373;
+}
+
+.token-function {
+  color: var(--token-function);
+  font-weight: bold;
+  display: inline-block;
+  pointer-events: auto;
+}
+
+.token-field {
+  color: var(--token-field);
+  font-weight: bold;
+  display: inline-block;
+  pointer-events: auto;
+}
+
+.token-number {
+  color: var(--token-number);
+  font-weight: bold;
+  display: inline-block;
+}
+
+.token-string {
+  color: var(--token-string);
+  font-weight: bold;
+  display: inline;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.token-operator {
+  color: var(--token-operator);
+  font-weight: bold;
+  display: inline-block;
+}
+
+.token-text {
+  color: var(--token-text);
+  display: inline-block;
+}
+
+.token-comment {
+  color: #808080;
+  font-style: italic;
+  display: inline-block;
+}
+
+/* ========================================
+   Bracket Depth Colors (VIBGYOR Rainbow)
+   ======================================== */
+.token-bracket[data-bracket-depth="0"] {
+  color: var(--bracket-violet);
+}
+
+.token-bracket[data-bracket-depth="1"] {
+  color: var(--bracket-indigo);
+}
+
+.token-bracket[data-bracket-depth="2"] {
+  color: var(--bracket-blue);
+}
+
+.token-bracket[data-bracket-depth="3"] {
+  color: var(--bracket-green);
+}
+
+.token-bracket[data-bracket-depth="4"] {
+  color: var(--bracket-yellow);
+}
+
+.token-bracket[data-bracket-depth="5"] {
+  color: var(--bracket-orange);
+}
+
+.token-bracket[data-bracket-depth="6"] {
+  color: var(--bracket-red);
+}
+
+.token-bracket {
+  color: var(--text-muted);
+  font-weight: bold;
+  transition: text-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+.token-bracket:hover {
+  text-shadow: 0 0 8px currentColor,
+               0 0 12px currentColor,
+               0 0 16px currentColor;
+}
+
+/* Highlight matching brackets */
+.token-bracket.highlight-scope {
+  text-shadow: 0 0 2px currentColor,
+               0 0 4px currentColor;
+  filter: brightness(1.2) saturate(1.8) contrast(1.2);
+  font-weight: 900;
+}
+
+/* Extra emphasis for yellow brackets (depth 4) to prevent washout */
+.token-bracket[data-bracket-depth="4"].highlight-scope {
+  filter: brightness(1.0) saturate(2.5) contrast(1.5);
+}
+
+/* Extra emphasis for orange brackets (depth 5) to prevent washout */
+.token-bracket[data-bracket-depth="5"].highlight-scope {
+  filter: brightness(1.0) saturate(2.3) contrast(1.4);
+}
+
+.collapsed-preview {
+  color: var(--text-muted);
+  font-style: italic;
+  margin-left: 4px;
+}
+
+.setup-button {
+  margin-bottom: 2px;
+  flex-shrink: 0;
+  --slds-c-icon-color-foreground: var(--primary-color);
+}
+
+.setup-button:hover:not([disabled]) {
+  --slds-c-icon-color-foreground: var(--primary-hover);
+}
+
+/* ========================================
+   Tooltip
+   ======================================== */
+.formula-tooltip {
+  position: fixed;
+  background: rgba(102, 51, 153, 0.95);
+  backdrop-filter: blur(8px);
+  color: white;
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-family: var(--fp-mono);
+  font-weight: 600;
+  z-index: 10000;
+  pointer-events: none;
+  /* Long HYPERLINK/IMAGE HTML must wrap and stay inside the iframe. */
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+  box-shadow: 0 2px 8px rgba(102, 51, 153, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  text-shadow: 0 0 10px rgba(255, 255, 255, 0.5), 0 0 20px rgba(255, 255, 255, 0.3);
+}
+/* Function results reuse the Result badge's renderers, whose purple text is meant
+   for a light background — inside the purple tooltip they must be white instead. */
+.formula-tooltip .result-value,
+.formula-tooltip .result-hyperlink {
+  color: inherit;
+}
+.formula-tooltip-above {
+  transform: translateY(-100%);
+  margin-top: -8px;
+}
+.formula-tooltip-below {
+  transform: none;
+  margin-top: 8px;
+}
+
+/* Arrow points at the hovered token (left is set inline after clamping). */
+.formula-tooltip-arrow {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border: 5px solid transparent;
+}
+.formula-tooltip-above .formula-tooltip-arrow {
+  top: 100%;
+  transform: translateX(-50%);
+  border-top-color: rgba(102, 51, 153, 0.95);
+}
+.formula-tooltip-below .formula-tooltip-arrow {
+  bottom: 100%;
+  transform: translateX(-50%);
+  border-bottom-color: rgba(102, 51, 153, 0.95);
+}
+
+/* A FUNCTION token whose sub-expression can be evaluated on hover. */
+.fp-evaluable {
+  cursor: pointer;
+}
+.fp-evaluable:hover {
+  text-decoration: underline dotted;
+}
+
+.tooltip-sparkle-container {
+  position: relative;
+  width: 35px;
+  height: 16px;
+  display: inline-block;
+}
+
+.glitter-sparkle {
+  position: absolute;
+  color: #ffffff;
+  text-shadow:
+    0 0 4px #fff,
+    0 0 8px #fff,
+    0 0 12px #e0e0e0,
+    0 0 16px rgba(255, 255, 255, 0.5);
+}
+
+.glitter-sparkle:nth-child(1) {
+  font-size: 10px;
+  top: 2px;
+  left: 8px;
+  animation: magicSparkle1 1.8s ease-in-out infinite;
+}
+
+.glitter-sparkle:nth-child(2) {
+  font-size: 6px;
+  top: 8px;
+  left: 3px;
+  animation: magicSparkle2 2s ease-in-out infinite;
+}
+
+.glitter-sparkle:nth-child(3) {
+  font-size: 8px;
+  top: 1px;
+  left: 18px;
+  animation: magicSparkle1 1.7s ease-in-out 0.3s infinite;
+}
+
+.glitter-sparkle:nth-child(4) {
+  font-size: 7px;
+  top: 9px;
+  left: 14px;
+  animation: magicSparkle2 1.9s ease-in-out 0.5s infinite;
+}
+
+.glitter-sparkle:nth-child(5) {
+  font-size: 9px;
+  top: 4px;
+  left: 26px;
+  animation: magicSparkle1 2.1s ease-in-out 0.8s infinite;
+}
+
+.glitter-sparkle:nth-child(6) {
+  font-size: 6px;
+  top: 10px;
+  left: 22px;
+  animation: magicSparkle2 1.8s ease-in-out 1s infinite;
+}
+
+.glitter-sparkle:nth-child(7) {
+  font-size: 7px;
+  top: 5px;
+  left: 12px;
+  animation: magicSparkle1 2s ease-in-out 0.6s infinite;
+}
+
+.glitter-sparkle:nth-child(8) {
+  font-size: 5px;
+  top: 3px;
+  left: 20px;
+  animation: magicSparkle2 1.9s ease-in-out 0.9s infinite;
+}
+
+@keyframes magicSparkle1 {
+  0%, 100% {
+    transform: scale(0);
+    opacity: 0;
+    filter: brightness(1);
+  }
+  3% {
+    transform: scale(2);
+    opacity: 1;
+    filter: brightness(2);
+  }
+  8% {
+    transform: scale(1.4);
+    opacity: 1;
+    filter: brightness(1.5);
+  }
+  12% {
+    transform: scale(1.6);
+    opacity: 1;
+    filter: brightness(2);
+  }
+  18% {
+    transform: scale(1.3);
+    opacity: 0.8;
+    filter: brightness(1.2);
+  }
+  25% {
+    transform: scale(0);
+    opacity: 0;
+    filter: brightness(1);
+  }
+}
+
+@keyframes magicSparkle2 {
+  0%, 100% {
+    transform: scale(0);
+    opacity: 0;
+    filter: brightness(1);
+  }
+  5% {
+    transform: scale(1.8);
+    opacity: 1;
+    filter: brightness(2.5);
+  }
+  15% {
+    transform: scale(1.5);
+    opacity: 1;
+    filter: brightness(1.8);
+  }
+  22% {
+    transform: scale(0);
+    opacity: 0;
+    filter: brightness(1);
+  }
+}
+
+/* ========================================
+   Cursors
+   ======================================== */
+.token-field,
+.token-function {
+  cursor: help;
+}
+
+/* ========================================
+   Prettifier panel inside the SLDS modal (Inspect page integration)
+   ======================================== */
+/* Large, content-fit modal: wide enough that typical formula lines don't wrap,
+   but the height follows the formula (short formula → compact modal; long
+   formula → grows, then the formula area scrolls). The modal never exceeds the
+   viewport. The `.slds-modal_medium` prefix matches SLDS's own specificity so
+   these win over its width:70%/max-width:75rem and the base height:100%. */
+/* Center the content-fit modal in the viewport. .slds-modal is a full-screen
+   fixed layer that normally lets the container stick to the top; make just our
+   modal's layer a flex-center (scoped via :has so other modals are untouched). */
+.slds-modal:has(.fp-modal-container) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.slds-modal_medium .slds-modal__container.fp-modal-container,
+.slds-modal .slds-modal__container.fp-modal-container {
+  width: min(92vw, 1120px);
+  max-width: min(92vw, 1120px);
+  min-width: 0;
+  height: auto;              /* fit the content, not the viewport */
+  max-height: 88vh;
+}
+/* Header, close button (X) and footer keep the STANDARD SLDS modal look — no
+   overrides — so this matches every other Inspector modal. Only the content
+   padding is trimmed slightly so the formula card isn't cramped. */
+.fp-modal-container .slds-modal__footer {
+  display: none;
+}
+.fp-modal-container .slds-modal__content {
+  overflow: visible;
+}
+/* The panel is the whole modal body; the output-section is the single bordered
+   card holding the header toolbar + the formula. No outer padding so the card
+   fills the modal content area (the modal supplies the surrounding padding). */
+.fp-panel {
+  position: relative;
+}
+.fp-panel .output-section {
+  padding: 0;
+  overflow: hidden;
+}
+/* In the modal, the toolbar sits at the top of the card right under the modal
+   header, so the app's "Copied!" tooltip (which points UP) would be clipped by
+   the header / card top. Flip it to appear BELOW the copy button instead. */
+.fp-panel .copied-tooltip {
+  bottom: auto;
+  top: 100%;
+  margin-bottom: 0;
+  margin-top: 6px;
+  z-index: 10;
+}
+.fp-panel .copied-tooltip::after {
+  top: auto;
+  bottom: 100%;
+  border-top-color: transparent;
+  border-bottom-color: var(--primary-color);
+}
+.fp-panel .output-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-small);
+  margin: 0;
+  padding: 8px 10px 8px 12px;
+  min-height: 40px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8f8f8 100%);
+  border-bottom: 1px solid var(--border-color);
+}
+.fp-panel .header-actions {
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+/* Toolbar icon buttons (copy / refresh / edit / setup) share one recessed look. */
+.fp-panel .copy-button,
+.fp-panel .refresh-button,
+.fp-panel .fp-edit-button,
+.fp-panel .setup-button {
+  color: var(--primary-color);
+  --slds-c-icon-color-foreground: var(--primary-color);
+}
+.fp-panel .copy-button:hover:not([disabled]),
+.fp-panel .refresh-button:hover:not([disabled]),
+.fp-panel .fp-edit-button:hover:not([disabled]),
+.fp-panel .setup-button:hover {
+  color: var(--primary-hover);
+  background-color: rgba(102, 51, 153, 0.08);
+}
+/* Active (editing) state: the pencil becomes a filled purple "apply" button. */
+.fp-panel .fp-edit-button_active,
+.fp-panel .fp-edit-button_active.slds-button {
+  background-color: var(--primary-color);
+  color: #ffffff;
+}
+.fp-panel .fp-edit-button_active:hover:not([disabled]) {
+  background-color: var(--primary-hover);
+  color: #ffffff;
+}
+/* Overlay editor: a transparent-text textarea layered exactly on top of a
+   syntax-highlighted layer showing the same characters. Both MUST share
+   identical box + text metrics so the caret lines up with the colored text.
+   It sits inside the output-section card, so no separate border — just a white
+   surface that visually matches view mode. */
+/* Scratchpad notice shown above the editor, so users know edits are temporary
+   (evaluate variations against this record) and are NOT saved to the field. */
+.fp-edit-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #fef8e6;
+  border-bottom: 1px solid #f2e6bf;
+  color: #5c4a12;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.fp-edit-note .fp-icon {
+  flex: 0 0 auto;
+  fill: #a6801f;
+}
+.fp-editor {
+  position: relative;
+  display: flex;
+  max-height: 55vh;
+  overflow: hidden;
+  background: var(--background-white);
+}
+/* Line-number gutter, mirroring view mode's .line-gutter. */
+.fp-editor-gutter {
+  flex: 0 0 32px;
+  width: 32px;
+  padding: 10px 4px 10px 0;
+  box-sizing: border-box;
+  background: var(--background-light);
+  border-right: 1px solid #e0e0e0;
+  overflow: hidden;
+  font-family: var(--fp-mono);
+  font-size: 10px;
+  line-height: 1.4;
+  color: #999;
+  text-align: right;
+  user-select: none;
+}
+.fp-editor-gutter-num {
+  min-height: 1.4em;
+  /* Editor text is 14px/1.4; keep numbers on the same baseline grid. */
+  height: calc(14px * 1.4);
+}
+.fp-editor-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.fp-editor-highlight,
+.fp-editor-textarea {
+  margin: 0;
+  border: 0;
+  padding: 10px 12px;
+  font-family: var(--fp-mono);
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre;
+  tab-size: 4;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 200px;
+}
+.fp-editor-highlight {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  pointer-events: none;
+  color: var(--token-text);
+}
+.fp-editor-line {
+  min-height: 1.4em;
+}
+.fp-editor-textarea {
+  position: relative;
+  height: 100%;
+  min-height: 200px;
+  max-height: 55vh;
+  resize: none;
+  overflow: auto;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--primary-color);
+  outline: none;
+}
+/* The formula lives on a white surface inside the card; it is the single scroll
+   region (the modal content does not add a second one). */
+.fp-panel .formula-output {
+  background: var(--background-white);
+  padding: 8px 0;
+  max-height: 55vh;
+  overflow: auto;
+}
+
+/* Narrow widths: the header toolbar can't fit heading + badge + 3 buttons, so
+   drop the heading text (keep the sparkles icon) and let the badge shrink first,
+   so the action buttons never collide with the heading. */
+@media (max-width: 560px) {
+  .fp-panel .output-title .slds-text-heading_small {
+    display: none;
+  }
+  .fp-panel .output-header {
+    gap: 4px;
+  }
+  .formula-result-badge {
+    max-width: 30ch;
+  }
+}
+@media (max-width: 430px) {
+  /* Very narrow: hide the result badge entirely (it's still shown in the app's
+     wider window); the buttons and formula are what matter on a phone. */
+  .fp-panel .header-actions .formula-result-badge {
+    display: none;
+  }
+}

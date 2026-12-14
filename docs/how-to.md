@@ -683,6 +683,36 @@ This feature is particularly useful for:
 * **Troubleshooting**: Understand why a formula might not be working as expected
 * **Modification planning**: Get guidance on how to safely modify existing formulas
 
+## Prettify and evaluate formula fields
+
+The Formula Prettifier formats a formula field with syntax highlighting and indentation, and evaluates it against the current record so you can see what each part returns.
+
+### How to use
+
+1. **Open the Prettifier**, either:
+   * From the popup, on a record or object page: click "Show formula prettifier" (shortcut `t`). This opens Show All Data filtered to formula fields
+   * From Show All Data: click the dropdown arrow (⋮) in the Actions column of any formula field and select "Prettify formula"
+2. **Read the formula**: each function, field, operator and string has its own color, matching brackets share a color, and nested logic is indented
+   * Hover a bracket to highlight its pair and scope
+   * Click the arrow in the line-number gutter to collapse or expand a block
+3. **Evaluate it** (on a record page):
+   * The **Result** badge shows the formula's value for the current record
+   * Hover a field to see its value, or a function to see what that part of the formula returns
+4. **Toolbar**:
+   * **Copy** the formatted formula
+   * **Refresh** the values
+   * **Edit** to try changes and re-evaluate them (changes are not saved to the field)
+   * **Setup** (gear) to open the field in Setup in a new tab
+
+### Important Notes
+
+> **Note**
+> Evaluation runs anonymous Apex as the current user, so it needs the "Author Apex" permission. Without it the formula is still formatted, but not evaluated.
+
+* Values respect your field-level security: a field you can't read shows "No access", and a result that depends on it shows "No access to some fields"
+* Nothing is saved or changed in the org
+* Formulas longer than Salesforce's evaluation limit show "Formula too long to evaluate"
+
 ## User Tab Toggle Reset Password button
 
 This feature enables a **Reset Password** button on the **User Tab** page in Salesforce Inspector Reloaded. The button can be displayed **on or off** from the extension **Options** page.

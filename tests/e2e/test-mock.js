@@ -307,7 +307,26 @@ export async function routeMock(route, host) {
               {value: "Partner", label: "Partner", active: true}
             ],
             referenceTo: []},
-          {name: "Description", label: "Description", type: "textarea", createable: true, updateable: true, nillable: true, referenceTo: []}
+          {name: "Description", label: "Description", type: "textarea", createable: true, updateable: true, nillable: true, referenceTo: []},
+          {name: "Formula_Field__c",
+            label: "Formula Field",
+            type: "string",
+            calculated: true,
+            calculatedFormula: "IF(ISBLANK(Name), \"No Name\", UPPER(Name)) & \" - \" & TEXT(YEAR(TODAY()))",
+            createable: false,
+            updateable: false,
+            nillable: true,
+            referenceTo: []},
+          {name: "Case_Formula__c",
+            label: "Case Formula",
+            type: "double",
+            calculated: true,
+            // No nested brackets: this is the shape that used to collapse onto one line.
+            calculatedFormula: "CASE(Type, \"Customer - Direct\", 3, \"Customer - Channel\", 2, \"Partner\", 1, 0)",
+            createable: false,
+            updateable: false,
+            nillable: true,
+            referenceTo: []}
         ],
         childRelationships: [
           {relationshipName: "Contacts", childSObject: "Contact", field: "AccountId"}

@@ -276,6 +276,7 @@ class App extends React.PureComponent {
     const actionMap = {
       a: ["all", "clickAllDataBtn"],
       f: ["all", "clickShowFieldAPINameBtn"],
+      t: ["all", "clickFormulaPrettifierBtn"],
       n: ["all", "clickNewBtn"],
       e: ["click", "dataExportBtn"],
       i: ["click", "dataImportBtn"],
@@ -1981,6 +1982,11 @@ class AllDataBoxSObject extends React.PureComponent {
   clickShowFieldAPINameBtn() {
     if (this.refs.allDataSelection) {
       this.refs.allDataSelection.clickShowFieldAPINameBtn();
+    }
+  }
+  clickFormulaPrettifierBtn() {
+    if (this.refs.allDataSelection) {
+      this.refs.allDataSelection.clickFormulaPrettifierBtn();
     }
   }
   clickNewBtn() {
@@ -4065,6 +4071,11 @@ class AllDataSelection extends React.PureComponent {
       this.refs.showFieldApiNameBtn.click();
     }
   }
+  clickFormulaPrettifierBtn() {
+    if (this.refs.showFormulaPrettifierBtn) {
+      this.refs.showFormulaPrettifierBtn.click();
+    }
+  }
   clickNewBtn() {
     if (this.refs.showNewBtn) {
       this.refs.showNewBtn.click();
@@ -4086,6 +4097,12 @@ class AllDataSelection extends React.PureComponent {
     } else {
       return undefined;
     }
+  }
+  // Opens the Show All Data (Inspect) page pre-filtered to formula fields, ready
+  // for the "Prettify formula" per-field action.
+  getFormulaPrettifierUrl() {
+    const allDataUrl = this.getAllDataUrl(false);
+    return allDataUrl ? allDataUrl + "&filter=formula" : undefined;
   }
   getUrl(basePath, params) {
     const {sfHost, selectedValue} = this.props;
@@ -4569,6 +4586,21 @@ class AllDataSelection extends React.PureComponent {
           )
         )
       ),
+      // Opens Show All Data pre-filtered to formula fields, where each formula
+      // field offers a "Prettify formula" action (SLDS modal).
+      this.getFormulaPrettifierUrl()
+        ? h(
+          "a",
+          {
+            ref: "showFormulaPrettifierBtn",
+            href: this.getFormulaPrettifierUrl(),
+            target: linkTarget,
+            className:
+                "slds-button slds-button_neutral slds-m-top_xx-small page-button slds-button slds-button_neutral slds-m-top_xx-small",
+          },
+          h("span", {}, "Show formula pre", h("u", {}, "t"), "tifier")
+        )
+        : null,
       isFieldsPresent
         ? h(
           "button",

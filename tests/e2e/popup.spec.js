@@ -553,6 +553,26 @@ test.describe("Popup", () => {
       await expect(page.frameLocator(".insext-popup").locator("a:has-text('Show all data')")).toBeVisible({timeout: 1000});
     });
 
+    test("Show Formula Prettifier Button", async ({page, extensionId}) => {
+      await initPopupPage(page, extensionId);
+      await waitForObjectsTabToLoad(page);
+
+      const searchInput = page.frameLocator(".insext-popup").locator("input[placeholder*='Record id']");
+      await searchInput.pressSequentially("Account", {delay: 50});
+      await page.waitForTimeout(500);
+      await page.frameLocator(".insext-popup").locator(".slds-dropdown__item:has-text('Account')").first().waitFor({state: "visible", timeout: 1000});
+      await page.frameLocator(".insext-popup").locator(".slds-dropdown__item:has-text('Account')").first().click();
+      await page.waitForTimeout(1000);
+
+      // Opens Show All Data for the object, filtered to formula fields
+      const prettifierBtn = page.frameLocator(".insext-popup").locator("a:has-text('Show formula prettifier')");
+      await expect(prettifierBtn).toBeVisible({timeout: 1000});
+      const href = await prettifierBtn.getAttribute("href");
+      expect(href).toContain("inspect.html?");
+      expect(href).toContain("objectType=Account");
+      expect(href).toContain("filter=formula");
+    });
+
     test("Object Links (Fields, List, etc.)", async ({page, extensionId}) => {
       await initPopupPage(page, extensionId);
       await waitForObjectsTabToLoad(page);

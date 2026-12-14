@@ -383,14 +383,15 @@ Navigate to your browser shortcut menu and choose dedicated shortcuts for the pa
 
 ### Default shortcuts
 
-If you want to open popup keyboard shortcuts, you can use the 'ctrl' (windows) or 'command' (mac) key with the corresponding key.
+Popup shortcuts can be activated with the letter by itself, `Alt + letter`, or `Ctrl + letter` (Windows) / `Cmd + letter` (macOS).
+For `a`, `c`, and `x`, use the letter by itself or `Alt + letter` so the standard clipboard and select-all shortcuts continue to work: `Ctrl/Cmd + A`, `Ctrl/Cmd + C`, and `Ctrl/Cmd + X`.
 Example:
 
-* Data <ins>E</ins>xport : e
-* Data <ins>I</ins>mport : i
-* Org <ins>L</ins>imits : l
-* <ins>D</ins>ownload Metadata : d
-* E<ins>x</ins>plore API : x
+* Data <ins>E</ins>xport : `e`, `Alt + E`, or `Ctrl/Cmd + E`
+* Data <ins>I</ins>mport : `i`, `Alt + I`, or `Ctrl/Cmd + I`
+* Org <ins>L</ins>imits : `l`, `Alt + L`, or `Ctrl/Cmd + L`
+* <ins>D</ins>ownload Metadata : `d`, `Alt + D`, or `Ctrl/Cmd + D`
+* E<ins>x</ins>plore API : `x` or `Alt + X` (not `Ctrl/Cmd + X`)
 
 ## Highlight PROD with a top border
 

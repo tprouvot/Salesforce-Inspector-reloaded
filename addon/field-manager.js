@@ -3,7 +3,7 @@ import {sfConn, apiVersion} from "./inspector.js";
 import {PageHeader} from "./components/PageHeader.js";
 import Toast from "./components/Toast.js";
 import ConfirmModal from "./components/ConfirmModal.js";
-import {UserInfoModel, createSpinForMethod, getSobjectsList, Constants, applyProductionStyling, copyToClipboard} from "./utils.js";
+import {UserInfoModel, createSpinForMethod, getSobjectsList, Constants, applyProductionStyling, copyToClipboard, csvEscape} from "./utils.js";
 
 let h = React.createElement;
 
@@ -39,12 +39,6 @@ const RETRIEVE_ONLY_FIELD_TYPES = {
   Hierarchy: "Hierarchy",
   Time: "Time"
 };
-
-function csvEscape(value, separator = ",") {
-  const str = value === undefined || value === null ? "" : String(value);
-  const needsQuoting = str.includes(separator) || str.includes("\"") || str.includes("\n");
-  return needsQuoting ? `"${str.replace(/"/g, "\"\"")}"` : str;
-}
 
 // The Tooling API rejects writes where a Metadata sub-field is explicitly null
 // ("Cannot deserialize instance of complexvalue from VALUE_NULL") for several

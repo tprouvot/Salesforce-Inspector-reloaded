@@ -2,7 +2,7 @@
 /* eslint-disable react/prop-types, react/no-deprecated */
 import {sfConn, apiVersion} from "./inspector.js";
 import {PageHeader} from "./components/PageHeader.js";
-import {UserInfoModel, createSpinForMethod, applyProductionStyling, copyToClipboard} from "./utils.js";
+import {UserInfoModel, createSpinForMethod, applyProductionStyling, copyToClipboard, csvEscape} from "./utils.js";
 import AlertBanner from "./components/AlertBanner.js";
 import Toast from "./components/Toast.js";
 import ConfirmModal from "./components/ConfirmModal.js";
@@ -71,14 +71,6 @@ function tryGetSession(key, fallback) {
   } catch {
     return fallback;
   }
-}
-
-function csvEscape(value, separator) {
-  const text = value == null ? "" : String(value);
-  if (text.includes("\"") || text.includes(separator) || text.includes("\n")) {
-    return `"${text.replace(/"/g, "\"\"")}"`;
-  }
-  return text;
 }
 
 function textMatches(value, term) {

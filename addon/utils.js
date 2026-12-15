@@ -464,6 +464,16 @@ export function copyToClipboard(value) {
   }
 }
 
+export function csvEscape(value, separator = ",") {
+  let text = value == null ? "" : String(value);
+  if (/^[\u0000-\u0020\uFEFF]*[=+\-@]/.test(text)) {
+    text = `'${text}`;
+  }
+  return text.includes(separator) || text.includes("\"") || text.includes("\n") || text.includes("\r")
+    ? `"${text.replace(/"/g, "\"\"")}"`
+    : text;
+}
+
 /**
  * Generates a URL for the Flow Compare page in Salesforce Flow Builder.
  * @param {string} sfHost - The Salesforce host URL (e.g., "myorg.lightning.force.com").

@@ -47,6 +47,25 @@ test.describe("Object Scanner", () => {
     await page.locator("label[for='obj-Inspector_Test__c']").click();
   }
 
+  test("escapes formula-leading export cells", async ({page, extensionId}) => {
+    await initObjectScannerPage(page, extensionId);
+    const escaped = await page.evaluate(async () => {
+      const {csvEscape} = await import(chrome.runtime.getURL("utils.js"));
+      return ["=1+1", "+1", "-1", "@SUM(A1:A2)", " \t=1", "plain", "line\rbreak"]
+        .map(value => csvEscape(value));
+    });
+
+    expect(escaped).toEqual([
+      "'=1+1",
+      "'+1",
+      "'-1",
+      "'@SUM(A1:A2)",
+      "' \t=1",
+      "plain",
+      '"line\rbreak"'
+    ]);
+  });
+
   test("loads the data model and filters Object.Field search", async ({page, extensionId}) => {
     await initObjectScannerPage(page, extensionId);
 

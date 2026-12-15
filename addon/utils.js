@@ -464,6 +464,25 @@ export function copyToClipboard(value) {
   }
 }
 
+export function csvEscape(value, separator = ",") {
+  let text = value == null ? "" : String(value);
+  let formulaIndex = 0;
+  while (formulaIndex < text.length) {
+    const charCode = text.charCodeAt(formulaIndex);
+    if (charCode > 0x20 && charCode !== 0xFEFF) {
+      break;
+    }
+    formulaIndex += 1;
+  }
+  const formulaPrefix = text[formulaIndex];
+  if (formulaPrefix === "=" || formulaPrefix === "+" || formulaPrefix === "-" || formulaPrefix === "@") {
+    text = `'${text}`;
+  }
+  return text.includes(separator) || text.includes("\"") || text.includes("\n") || text.includes("\r")
+    ? `"${text.replace(/"/g, "\"\"")}"`
+    : text;
+}
+
 /**
  * Generates a URL for the Flow Compare page in Salesforce Flow Builder.
  * @param {string} sfHost - The Salesforce host URL (e.g., "myorg.lightning.force.com").

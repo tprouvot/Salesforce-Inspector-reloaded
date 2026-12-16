@@ -299,3 +299,9 @@ h2 {
   width: 100%;
   height: 100%;
 }
+
+/* Toast feedback for the metadata preview must remain visible above its modal. */
+.sfir-toast-above-modal {
+  z-index: 9002;
+}
+

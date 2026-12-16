@@ -1544,6 +1544,7 @@ class Model {
     this.queryAll = this.queryTabs[index].queryAll;
     // Update the exported data with the tab's results
     this.exportedData = this.queryTabs[index].results;
+    this.exportError = null;
     // Update the UI with the new data
     if (this.exportedData) {
       this.exportStatus = `Loaded ${this.exportedData.records.length} record${s(this.exportedData.records.length)}`;

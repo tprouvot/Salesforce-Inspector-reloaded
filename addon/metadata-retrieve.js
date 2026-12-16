@@ -1,9 +1,9 @@
-import {sfConn, apiVersion, XML} from "./inspector.js";
+import { sfConn, apiVersion, XML } from "./inspector.js";
 import Toast from "./components/Toast.js";
-import {PageHeader} from "./components/PageHeader.js";
-import {UserInfoModel, createSpinForMethod, createChangeGuard, copyToClipboard, generatePackageXml, SearchFocusManager} from "./utils.js";
+import { PageHeader } from "./components/PageHeader.js";
+import { UserInfoModel, createSpinForMethod, createChangeGuard, copyToClipboard, generatePackageXml, formatXml, SearchFocusManager } from "./utils.js";
 import ConfirmModal from "./components/ConfirmModal.js";
-import {Spinner} from "./components/Spinner.js";
+import { Spinner } from "./components/Spinner.js";
 
 class Model {
   constructor(sfHost) {
@@ -64,7 +64,7 @@ class Model {
   }
 
   title() {
-    if (this.progress == "working") {
+    if (this.progress == "working" || this.progress == "loading") {
       return "(Loading) Metadata";
     }
     return "Metadata";
@@ -77,7 +77,7 @@ class Model {
    */
   addCustomMetadataType(xmlName, suffix) {
     // Add to metadataTypeMap for suffix lookup
-    this.metadataTypeMap[xmlName] = {xmlName, suffix};
+    this.metadataTypeMap[xmlName] = { xmlName, suffix };
 
     // Add to metadataObjects array
     this.metadataObjects.push({
@@ -92,14 +92,15 @@ class Model {
   startLoading() {
     let logWait = this.logWait.bind(this);
     (async () => {
+      this.spinnerCount++;
       try {
-        this.progress = "working";
+        this.progress = "loading";
         this.didUpdate();
 
         let metadataApi = sfConn.wsdl(apiVersion, "Metadata");
         let res = await logWait(
           "DescribeMetadata",
-          sfConn.soap(metadataApi, "describeMetadata", {apiVersion})
+          sfConn.soap(metadataApi, "describeMetadata", { apiVersion })
         );
         let availableMetadataObjects = res.metadataObjects;
 
@@ -108,7 +109,7 @@ class Model {
           this.metadataTypeMap[obj.xmlName] = obj;
         });
 
-        this.metadataObjects = availableMetadataObjects.map(obj => ({...obj, isFolder: false}));
+        this.metadataObjects = availableMetadataObjects.map(obj => ({ ...obj, isFolder: false }));
 
         // Add custom metadata types that are not returned by describeMetadata
         this.addCustomMetadataType("CustomField", "field");
@@ -124,19 +125,22 @@ class Model {
         this.didUpdate();
       } catch (e) {
         this.logError(e);
+      } finally {
+        this.spinnerCount = Math.max(0, this.spinnerCount - 1);
+        this.didUpdate();
       }
     })();
   }
 
   getDeploymentComponentsAndPackageXml(deployRequestId) {
-    sfConn.rest(`/services/data/v${apiVersion}/metadata/deployRequest/${deployRequestId}?includeDetails=true`, {method: "GET"}).then(res => {
+    sfConn.rest(`/services/data/v${apiVersion}/metadata/deployRequest/${deployRequestId}?includeDetails=true`, { method: "GET" }).then(res => {
       const groupedComponents = {};
       const metadataObjectsMap = {};
 
       let components = ("allComponentMessages" in res.deployResult.details) ? res.deployResult.details.allComponentMessages : res.deployResult.details.componentSuccesses;
 
       components.sort((a, b) => a.componentType < b.componentType ? -1 : a.componentType > b.componentType ? 1 : a.fullName < b.fullName ? -1 : a.fullName > b.fullName ? 1 : 0);
-      components.forEach(({componentType, fullName, fileName, problemType}) => {
+      components.forEach(({ componentType, fullName, fileName, problemType }) => {
         if (componentType && fullName && problemType != "Warning") {
           componentType = fileName.startsWith("settings") ? "Settings" : componentType;
 
@@ -154,7 +158,7 @@ class Model {
             };
             // Store in metadataTypeMap if not already present (for suffix lookup)
             if (!this.metadataTypeMap[componentType]) {
-              this.metadataTypeMap[componentType] = {xmlName: componentType, suffix: "xml"};
+              this.metadataTypeMap[componentType] = { xmlName: componentType, suffix: "xml" };
             }
           }
           metadataObjectsMap[componentType].childXmlNames.push({
@@ -178,7 +182,7 @@ class Model {
   parsePackageXml(packageXml) {
     const parser = new DOMParser();
     const xmlDoc = parser.parseFromString(packageXml, "text/xml");
-    const retrieveRequest = {apiVersion, unpackaged: {types: []}};
+    const retrieveRequest = { apiVersion, unpackaged: { types: [] } };
 
     const types = xmlDoc.getElementsByTagName("types");
     for (let typeNode of types) {
@@ -186,7 +190,7 @@ class Model {
       if (!nameNode) continue;
       const name = nameNode.textContent;
       const members = [...typeNode.getElementsByTagName("members")].map(m => m.textContent).sort();
-      retrieveRequest.unpackaged.types.push({name, members});
+      retrieveRequest.unpackaged.types.push({ name, members });
     }
     retrieveRequest.unpackaged.types.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -211,7 +215,7 @@ class Model {
     try {
       let logWait = this.logWait.bind(this);
       let logMsg = msg => {
-        this.logMessages.push({level: "info", text: msg});
+        this.logMessages.push({ level: "info", text: msg });
         this.didUpdate();
       };
 
@@ -223,7 +227,7 @@ class Model {
       // Start Retrieve operation
       let result = await logWait(
         "Retrieve",
-        sfConn.soap(metadataApi, "retrieve", {retrieveRequest})
+        sfConn.soap(metadataApi, "retrieve", { retrieveRequest })
       );
 
       logMsg("(Id: " + result.id + ")");
@@ -235,7 +239,7 @@ class Model {
 
         res = await logWait(
           "CheckRetrieveStatus",
-          sfConn.soap(metadataApi, "checkRetrieveStatus", {id: result.id})
+          sfConn.soap(metadataApi, "checkRetrieveStatus", { id: result.id })
         );
 
         if (res.done !== "false") {
@@ -262,11 +266,10 @@ class Model {
       );
 
       logMsg("(Finished)");
-      this.spinnerCount--;
 
       // Process the ZIP response
       let zipBin = Uint8Array.from(atob(res.zipFile), c => c.charCodeAt(0));
-      const blob = new Blob([zipBin], {type: "application/zip"});
+      const blob = new Blob([zipBin], { type: "application/zip" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = "metadata.zip";
@@ -275,11 +278,14 @@ class Model {
       document.body.removeChild(a);
       URL.revokeObjectURL(a.href);
 
-      this.statusLink = URL.createObjectURL(new Blob([statusJson], {type: "application/json"}));
+      this.statusLink = URL.createObjectURL(new Blob([statusJson], { type: "application/json" }));
       this.progress = "done";
       this.didUpdate();
     } catch (e) {
       this.logError(e);
+    } finally {
+      this.spinnerCount = Math.max(0, this.spinnerCount - 1);
+      this.didUpdate();
     }
   }
 
@@ -288,7 +294,7 @@ class Model {
   }
 
   logWait(msg, promise) {
-    let message = {level: "working", text: msg};
+    let message = { level: "working", text: msg };
     this.logMessages.push(message);
     this.didUpdate();
     promise.then(res => {
@@ -312,11 +318,11 @@ class Model {
     } else {
       msg = "(Error: " + err.message + ")";
     }
-    this.logMessages.push({level: "error", text: msg});
+    this.logMessages.push({ level: "error", text: msg });
     this.didUpdate();
   }
 
-  resetPackage(){
+  resetPackage() {
     this.generatePackageXml([]);
     this.didUpdate();
   }
@@ -325,13 +331,13 @@ class Model {
     const groupedComponents = {};
 
     components.forEach((parent) => {
-      parent.childXmlNames = parent.childXmlNames.length > 0 && parent.childXmlNames.filter(child => child.selected).length > 0 ? parent.childXmlNames : [{fullName: "*", selected: true}];
+      parent.childXmlNames = parent.childXmlNames.length > 0 && parent.childXmlNames.filter(child => child.selected).length > 0 ? parent.childXmlNames : [{ fullName: "*", selected: true }];
       if (parent.xmlName) {
         if (!groupedComponents[parent.xmlName]) {
           groupedComponents[parent.xmlName] = new Set();
         }
         parent.childXmlNames.forEach((child) => {
-          if (child.childXmlNames && child.childXmlNames.length > 0){
+          if (child.childXmlNames && child.childXmlNames.length > 0) {
             child.childXmlNames?.forEach((grandchild) => {
               if (grandchild.selected) {
                 groupedComponents[parent.xmlName].add(grandchild.fullName);
@@ -349,29 +355,6 @@ class Model {
       sortTypes: false,
       skipEmptyTypes: false
     });
-  }
-
-  formatXml(xmlString) {
-    // Parse the XML string
-    const parser = new DOMParser();
-    const xmlDoc = parser.parseFromString(xmlString, "text/xml");
-
-    // Use XSLT to format the XML with indentation
-    const xsltDoc = parser.parseFromString([
-      '<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform">',
-      '  <xsl:strip-space elements="*"/>',
-      '  <xsl:template match="node()|@*">',
-      '    <xsl:copy><xsl:apply-templates select="node()|@*"/></xsl:copy>',
-      "  </xsl:template>",
-      '  <xsl:output indent="yes"/>',
-      "</xsl:stylesheet>"
-    ].join("\n"), "application/xml");
-
-    const xsltProcessor = new XSLTProcessor();
-    xsltProcessor.importStylesheet(xsltDoc);
-    const resultDoc = xsltProcessor.transformToDocument(xmlDoc);
-    const formattedXml = new XMLSerializer().serializeToString(resultDoc);
-    return formattedXml;
   }
 
   getMetadataFormat(metadataType) {
@@ -472,7 +455,7 @@ class Model {
       });
 
       // Format the XML with proper indentation
-      const formattedXml = this.formatXml(xmlContent);
+      const formattedXml = formatXml(xmlContent);
       return {
         content: formattedXml,
         format: "xml",
@@ -557,6 +540,7 @@ class App extends React.Component {
     this.packageXmlHighlightGuard = createChangeGuard();
     this.modalXmlHighlightGuard = createChangeGuard();
     this.wasMetadataModalVisible = false;
+    this.metadataPreviewRequestId = 0;
   }
   componentDidMount() {
     this.refs.metadataFilter.focus();
@@ -579,8 +563,8 @@ class App extends React.Component {
       this.searchFocusManager.unregister();
     }
   }
-  componentDidUpdate(){
-    let {model} = this.props;
+  componentDidUpdate() {
+    let { model } = this.props;
     // Only re-run Prism when the displayed package.xml actually changed, not on every unrelated render.
     if (window.Prism) {
       this.packageXmlHighlightGuard([model.metadataObjects, model.packageXml], () => window.Prism.highlightAll());
@@ -605,7 +589,7 @@ class App extends React.Component {
     this.wasMetadataModalVisible = this.state.showMetadataModal;
   }
   onSelectAllChange(e) {
-    let {model} = this.props;
+    let { model } = this.props;
     let checked = e.target.checked;
     model.allSelected = checked;
     model.metadataObjects.forEach(metadataObject => {
@@ -622,7 +606,7 @@ class App extends React.Component {
         }
       });
     });
-    if (checked){
+    if (checked) {
       model.generatePackageXml(model.metadataObjects);
     } else {
       model.resetPackage();
@@ -630,13 +614,13 @@ class App extends React.Component {
     model.didUpdate();
   }
   onStartClick() {
-    let {model} = this.props;
+    let { model } = this.props;
     model.spinnerCount++;
     model.startDownloading();
   }
-  downloadXml(){
-    let {model} = this.props;
-    const blob = new Blob([model.packageXml], {type: "text/xml"});
+  downloadXml() {
+    let { model } = this.props;
+    const blob = new Blob([model.packageXml], { type: "text/xml" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "package.xml";
@@ -644,17 +628,17 @@ class App extends React.Component {
     a.click();
     document.body.removeChild(a);
   }
-  copyXml(){
-    let {model} = this.props;
+  copyXml() {
+    let { model } = this.props;
     copyToClipboard(model.packageXml);
   }
-  showOptions(){
-    let {model} = this.props;
+  showOptions() {
+    let { model } = this.props;
     model.showOptions = !model.showOptions;
     model.didUpdate();
   }
-  onImportPackage(){
-    let {model} = this.props;
+  onImportPackage() {
+    let { model } = this.props;
     const fileInput = this.refs.fileInput;
 
     if (!fileInput.files.length) {
@@ -812,21 +796,21 @@ class App extends React.Component {
       });
     }
   }
-  onPastePackage(e){
-    let {model} = this.props;
+  onPastePackage(e) {
+    let { model } = this.props;
     let clipText = e.clipboardData.getData("text/plain");
     model.packageXml = clipText;
     model.parsePackageXml(clipText);
     model.didUpdate();
   }
-  onUpdateManagedPackageSelection(e){
-    let {model} = this.props;
+  onUpdateManagedPackageSelection(e) {
+    let { model } = this.props;
     model.includeManagedPackage = e.target.checked;
     localStorage.setItem("includeManagedMetadata", model.includeManagedPackage);
     model.didUpdate();
   }
   onUpdateDeployOptions(e) {
-    let {model} = this.props;
+    let { model } = this.props;
     const key = e.target.name || e.target.id;
     if (key && model.deployOptions.hasOwnProperty(key)) {
       model.deployOptions[key] = e.target.checked;
@@ -835,7 +819,7 @@ class App extends React.Component {
     }
   }
   onMetadataFilterInput(e) {
-    let {model} = this.props;
+    let { model } = this.props;
     if (model.metadataObjects) {
       model.metadataFilter = e.target.value.toLowerCase();
 
@@ -869,7 +853,7 @@ class App extends React.Component {
       let visibleCount = model.metadataObjects.filter(metadataObject => !metadataObject.hidden).length;
       model.metadataFilterAnnouncement = !model.metadataFilter ? ""
         : visibleCount === 0 ? "No metadata types found"
-        : visibleCount + " metadata type" + (visibleCount === 1 ? "" : "s") + " found";
+          : visibleCount + " metadata type" + (visibleCount === 1 ? "" : "s") + " found";
 
       model.didUpdate();
     }
@@ -877,7 +861,7 @@ class App extends React.Component {
 
   onClearAndFocusFilter(e) {
     e.preventDefault();
-    let {model} = this.props;
+    let { model } = this.props;
     model.metadataFilter = "";
     model.metadataFilterAnnouncement = "";
     model.metadataObjects = model.metadataObjects.map(metadataObject => ({
@@ -888,19 +872,19 @@ class App extends React.Component {
     model.didUpdate();
   }
   hideToast() {
-    let {model} = this.props;
-    this.setState({showToast: false, toastMessage: ""});
+    let { model } = this.props;
+    this.setState({ showToast: false, toastMessage: "" });
     model.didUpdate();
   }
   getToastAnnouncement() {
     if (!this.state.showToast) {
       return "";
     }
-    let {toastTitle, toastMessage} = this.state;
+    let { toastTitle, toastMessage } = this.state;
     if (typeof toastMessage === "string") {
       return toastTitle + ": " + toastMessage;
     }
-    let {linkText, post} = toastMessage || {};
+    let { linkText, post } = toastMessage || {};
     return toastTitle + ": " + (linkText || "") + (post || "");
   }
   getLanguageForMetadata(metadataType) {
@@ -910,10 +894,12 @@ class App extends React.Component {
     return "markup"; // default
   }
   async onViewMetadata(metadataType, metadataName) {
-    let {model} = this.props;
+    let { model } = this.props;
+    const requestId = ++this.metadataPreviewRequestId;
     this.setState({
       showMetadataModal: true,
       metadataXmlContent: "Loading...",
+      metadataPreviewLoading: true,
       metadataFileName: metadataName,
       metadataType
     });
@@ -921,23 +907,23 @@ class App extends React.Component {
 
     model.spinFor(
       model.retrieveSingleMetadata(metadataType, metadataName).then(result => {
-        if (result && result.content) {
-          this.setState({
-            metadataXmlContent: result.content,
-            metadataFileName: metadataName,
-            metadataType
-          });
-        } else {
-          this.setState({
-            metadataXmlContent: "No content found",
-            metadataFileName: metadataName,
-            metadataType
-          });
+        if (requestId !== this.metadataPreviewRequestId) {
+          return;
         }
+        this.setState({
+          metadataPreviewLoading: false,
+          metadataXmlContent: result && result.content ? result.content : "No content found",
+          metadataFileName: metadataName,
+          metadataType
+        });
         model.didUpdate();
       }).catch(error => {
         console.error(error);
+        if (requestId !== this.metadataPreviewRequestId) {
+          return;
+        }
         this.setState({
+          metadataPreviewLoading: false,
           metadataXmlContent: "Error retrieving metadata: " + error.message,
           metadataFileName: metadataName,
           metadataType
@@ -947,8 +933,10 @@ class App extends React.Component {
     );
   }
   onCloseMetadataModal() {
+    this.metadataPreviewRequestId++;
     this.setState({
       showMetadataModal: false,
+      metadataPreviewLoading: false,
       metadataXmlContent: null,
       metadataFileName: null,
       metadataType: null
@@ -956,12 +944,12 @@ class App extends React.Component {
     this.props.model.didUpdate();
   }
   onCopyMetadataXml() {
-    const {metadataXmlContent} = this.state;
+    const { metadataXmlContent } = this.state;
     if (!metadataXmlContent || metadataXmlContent === "Loading..." || metadataXmlContent.startsWith("Error")) {
       return;
     }
     copyToClipboard(metadataXmlContent);
-    let {model} = this.props;
+    let { model } = this.props;
     this.setState({
       showToast: true,
       toastMessage: "Metadata copied to clipboard",
@@ -972,11 +960,11 @@ class App extends React.Component {
     model.didUpdate();
   }
   onDownloadMetadataXml() {
-    const {metadataXmlContent, metadataFileName, metadataType} = this.state;
+    const { metadataXmlContent, metadataFileName, metadataType } = this.state;
     if (!metadataXmlContent || metadataXmlContent === "Loading..." || metadataXmlContent.startsWith("Error")) {
       return;
     }
-    let {model} = this.props;
+    let { model } = this.props;
 
     // Get file extension from metadata type suffix
     let fileExtension = "xml"; // default fallback
@@ -993,7 +981,7 @@ class App extends React.Component {
       mimeType = "text/html";
     }
 
-    const blob = new Blob([metadataXmlContent], {type: mimeType});
+    const blob = new Blob([metadataXmlContent], { type: mimeType });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = (metadataFileName || "metadata") + "." + fileExtension;
@@ -1003,11 +991,11 @@ class App extends React.Component {
     URL.revokeObjectURL(a.href);
   }
   render() {
-    let {model} = this.props;
+    let { model } = this.props;
     document.title = model.title();
     return (
       h("div", {},
-        h("div", {className: "slds-assistive-text", role: "alert", "aria-live": "assertive", "aria-atomic": "true"}, this.getToastAnnouncement()),
+        h("div", { className: "slds-assistive-text", role: "alert", "aria-live": "assertive", "aria-atomic": "true" }, this.getToastAnnouncement()),
         this.state.showToast
         && h(Toast, {
           variant: this.state.toastVariant,
@@ -1022,216 +1010,225 @@ class App extends React.Component {
           onCopy: this.onCopyMetadataXml,
           copyLabel: "Copy",
           copyIconName: "symbols.svg#copy",
+          copyButtonClass: "slds-button slds-button_neutral metadata-preview-action",
           onConfirm: this.onDownloadMetadataXml,
           confirmLabel: "Download",
           confirmIconName: "symbols.svg#download",
+          confirmButtonClass: "slds-button slds-button_brand metadata-preview-action",
           cancelLabel: "Close",
           modalSize: "large",
-          children: h("div", {className: "slds-scrollable_y"},
-            h("pre", {className: "reset-margin"},
-              h("code", {
-                id: "metadata-xml-content",
-                className: "language-" + (this.getLanguageForMetadata(this.state.metadataType))
-              }, this.state.metadataXmlContent || "")
+          children: this.state.metadataPreviewLoading
+            ? h("div", { className: "metadata-preview-loading slds-grid slds-grid_vertical slds-grid_vertical-align-center slds-grid_align-center", "aria-live": "polite" },
+              h(Spinner, { size: "medium", type: "brand", text: "Loading metadata...", className: "slds-spinner_inline" }),
+              h("span", { className: "slds-text-body_regular" }, "Loading metadata...")
             )
-          )
+            : h("div", { className: "slds-scrollable_y" },
+              h("pre", { className: "slds-m-around_none" },
+                h("code", {
+                  id: "metadata-xml-content",
+                  className: "language-" + (this.getLanguageForMetadata(this.state.metadataType))
+                }, this.state.metadataXmlContent || "")
+              )
+            )
         }),
         h(PageHeader, {
           pageTitle: model.title(),
           subTitle: model.progress == "ready" ? "Ready"
-          : model.progress == "working" ? "Retrieving metadata..."
-          : model.progress == "deploying" ? "Deploying metadata..."
-          : model.progress == "done" ? "Finished"
-          : "Error!",
+            : model.progress == "loading" ? "Loading metadata types..."
+              : model.progress == "working" ? "Retrieving metadata..."
+                : model.progress == "deploying" ? "Deploying metadata..."
+                  : model.progress == "done" ? "Finished"
+                    : "Error!",
           orgName: model.orgName,
           sfLink: model.sfLink,
           sfHost: model.sfHost,
           spinnerCount: model.spinnerCount,
           ...model.userInfoModel.getProps()
         }),
-        ((model.progress == "working" || model.progress == "deploying") || model.spinnerCount > 0)
+        (model.progress == "working" || model.progress == "deploying")
         && h("div", {
           className: "sfir-spinner-overlay"
         },
-        h(Spinner, {
-          size: "large",
-          type: "brand",
-          text: model.progress == "working" ? "Retrieving metadata..." : (model.progress == "deploying" ? "Deploying metadata..." : "Loading..."),
-          centered: false
-        })
+          h(Spinner, {
+            size: "large",
+            type: "brand",
+            text: model.progress == "working" ? "Retrieving metadata..." : "Deploying metadata...",
+            centered: false
+          })
         ),
         h("div", {
           className: "slds-m-top_xx-large",
           style: {
             display: "flex",
             flexDirection: "column",
-            height: "calc(100vh - 4rem)"
+            height: "calc(100vh - 3rem)"
           }
         },
-        h("div", {className: "area", id: "result-area"},
-          h("div", {className: "result-bar"},
-            h("h1", {className: "slds-text-title_bold"}, "Metadata"),
-            h("span", {className: "slds-assistive-text"}, "Select what to download below, and then click the Retrieve Metadata button. If downloading fails, try unchecking some of the boxes."),
-            h("div", {className: "filter-box"},
-              h("svg", {className: "filter-icon"},
-                h("use", {xlinkHref: "symbols.svg#search"})
+          h("div", { className: "area", id: "result-area" },
+            h("div", { className: "result-bar" },
+              h("h1", { className: "slds-text-title_bold" }, "Metadata"),
+              h("span", { className: "slds-assistive-text" }, "Select what to download below, and then click the Retrieve Metadata button. If downloading fails, try unchecking some of the boxes."),
+              h("div", { className: "filter-box slds-form-element__control slds-input-has-icon slds-input-has-icon_left-right slds-m-horizontal_x-small" },
+                h("svg", { className: "slds-icon slds-input__icon slds-input__icon_left filter-icon", "aria-hidden": "true" },
+                  h("use", { xlinkHref: "symbols.svg#search" })
+                ),
+                h("input", { className: "slds-input filter-input", "aria-label": "Filter metadata", disabled: model.metadataObjects?.length == 0, placeholder: "Filter", value: model.metadataFilter, onChange: this.onMetadataFilterInput, ref: "metadataFilter" }),
+                model.metadataFilter ? h("button", { type: "button", className: "slds-button slds-button_icon slds-input__icon slds-input__icon_right filter-icon filter-clear", title: "Clear filter", "aria-label": "Clear filter", onClick: this.onClearAndFocusFilter },
+                  h("svg", { className: "slds-button__icon", "aria-hidden": "true" },
+                    h("use", { xlinkHref: "symbols.svg#clear" })
+                  )
+                ) : null
               ),
-              h("input", {className: "filter-input", disabled: model.metadataObjects?.length == 0, placeholder: "Filter", value: model.metadataFilter, onChange: this.onMetadataFilterInput, ref: "metadataFilter"}),
-              h("a", {href: "about:blank", className: "filter-clear", title: "Clear filter", onClick: this.onClearAndFocusFilter},
-                h("svg", {className: "filter-clear-icon"},
-                  h("use", {xlinkHref: "symbols.svg#clear"})
+              h("div", { className: "slds-assistive-text", role: "status", "aria-live": "polite", "aria-atomic": "true" }, model.metadataFilterAnnouncement),
+              h("label", { className: "slds-checkbox_toggle max-width-small" },
+                h("input", { type: "checkbox", checked: model.allSelected, onChange: this.onSelectAllChange }),
+                h("span", { className: "slds-checkbox_faux_container center-label" },
+                  h("span", { className: "slds-checkbox_faux" }),
+                  h("span", { className: "slds-checkbox_on" }, "Unselect all"),
+                  h("span", { className: "slds-checkbox_off" }, "Select all"),
                 )
-              )
-            ),
-            h("div", {className: "slds-assistive-text", role: "status", "aria-live": "polite", "aria-atomic": "true"}, model.metadataFilterAnnouncement),
-            h("label", {className: "slds-checkbox_toggle max-width-small"},
-              h("input", {type: "checkbox", checked: model.allSelected, onChange: this.onSelectAllChange}),
-              h("span", {className: "slds-checkbox_faux_container center-label"},
-                h("span", {className: "slds-checkbox_faux"}),
-                h("span", {className: "slds-checkbox_on"}, "Unselect all"),
-                h("span", {className: "slds-checkbox_off"}, "Select all"),
-              )
-            ),
-            h("label", {className: "slds-checkbox_toggle max-width-small"},
-              h("input", {type: "checkbox", required: true, "aria-describedby": "toggle-namespace", className: "slds-input", checked: model.includeManagedPackage, onChange: this.onUpdateManagedPackageSelection}),
-              h("span", {className: "slds-checkbox_faux_container center-label"},
-                h("span", {className: "slds-checkbox_faux"}),
-                h("span", {className: "slds-checkbox_on"}, "Managed packages included"),
-                h("span", {className: "slds-checkbox_off"}, "Managed packages excluded"),
-              )
-            ),
-            h("div", {className: "flex-right"},
-              h("button", {
-                onClick: this.onStartClick,
-                disabled: !model.deployRequestId && (!model.metadataObjects || !model.metadataObjects.some(obj => obj.selected))
-              }, "Retrieve Metadata"),
-              model.statusLink ? h("button", {
-                className: "slds-button slds-button_icon slds-button_icon-border-filled slds-m-left_x-small",
-                onClick: () => {
-                  const a = document.createElement("a");
-                  a.href = model.statusLink;
-                  a.download = "status_info.json";
-                  document.body.appendChild(a);
-                  a.click();
-                  document.body.removeChild(a);
+              ),
+              h("label", { className: "slds-checkbox_toggle max-width-small" },
+                h("input", { type: "checkbox", required: true, "aria-describedby": "toggle-namespace", className: "slds-input", checked: model.includeManagedPackage, onChange: this.onUpdateManagedPackageSelection }),
+                h("span", { className: "slds-checkbox_faux_container center-label" },
+                  h("span", { className: "slds-checkbox_faux" }),
+                  h("span", { className: "slds-checkbox_on" }, "Managed packages included"),
+                  h("span", { className: "slds-checkbox_off" }, "Managed packages excluded"),
+                )
+              ),
+              h("div", { className: "flex-right" },
+                h("button", {
+                  type: "button",
+                  className: "slds-button slds-button_brand",
+                  onClick: this.onStartClick,
+                  disabled: !model.deployRequestId && (!model.metadataObjects || !model.metadataObjects.some(obj => obj.selected))
+                }, "Retrieve Metadata"),
+                model.statusLink ? h("button", {
+                  className: "slds-button slds-button_icon slds-button_icon-border-filled slds-m-left_x-small",
+                  onClick: () => {
+                    const a = document.createElement("a");
+                    a.href = model.statusLink;
+                    a.download = "status_info.json";
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                  },
+                  title: "Save status info"
                 },
-                title: "Save status info"
-              },
-              h("svg", {className: "slds-button__icon"},
-                h("use", {xlinkHref: "symbols.svg#info"})
+                  h("svg", { className: "slds-button__icon" },
+                    h("use", { xlinkHref: "symbols.svg#info" })
+                  )
+                ) : null,
+                h("button", { className: "slds-button slds-button_icon slds-button_icon-border-filled slds-m-left_x-small", onClick: () => this.downloadXml(), title: "Download package.xml" },
+                  h("svg", { className: "slds-button__icon" },
+                    h("use", { xlinkHref: "symbols.svg#download" })
+                  )
+                ),
+                h("button", { className: "slds-button slds-button_icon slds-button_icon-border-filled slds-m-left_x-small", onClick: () => this.refs.fileInput.click(), title: "Import package.xml or package zip file" },
+                  h("svg", { className: "slds-button__icon" },
+                    h("use", { xlinkHref: "symbols.svg#upload" })
+                  )
+                ),
+                h("button", { className: "slds-button slds-button_icon slds-button_icon-border-filled slds-m-left_x-small", onClick: () => this.copyXml(), title: "Copy package.xml" },
+                  h("svg", { className: "slds-button__icon" },
+                    h("use", { xlinkHref: "symbols.svg#copy" })
+                  )
+                ),
+                h("button", { className: "slds-button slds-button_icon slds-button_icon-border-filled slds-m-left_x-small", onClick: () => this.showOptions(), title: "Display Deployment Settings" },
+                  h("svg", { className: "slds-button__icon" },
+                    h("use", { xlinkHref: "symbols.svg#settings" })
+                  )
+                ),
+                h("input", {
+                  type: "file",
+                  style: { display: "none" },
+                  ref: "fileInput",
+                  onChange: this.onImportPackage,
+                  accept: "text/xml,.xml,application/zip,.zip"
+                })
               )
-              ) : null,
-              h("button", {className: "slds-button slds-button_icon slds-button_icon-border-filled slds-m-left_x-small", onClick: () => this.downloadXml(), title: "Download package.xml"},
-                h("svg", {className: "slds-button__icon"},
-                  h("use", {xlinkHref: "symbols.svg#download"})
-                )
-              ),
-              h("button", {className: "slds-button slds-button_icon slds-button_icon-border-filled slds-m-left_x-small", onClick: () => this.refs.fileInput.click(), title: "Import package.xml or package zip file"},
-                h("svg", {className: "slds-button__icon"},
-                  h("use", {xlinkHref: "symbols.svg#upload"})
-                )
-              ),
-              h("button", {className: "slds-button slds-button_icon slds-button_icon-border-filled slds-m-left_x-small", onClick: () => this.copyXml(), title: "Copy package.xml"},
-                h("svg", {className: "slds-button__icon"},
-                  h("use", {xlinkHref: "symbols.svg#copy"})
-                )
-              ),
-              h("button", {className: "slds-button slds-button_icon slds-button_icon-border-filled slds-m-left_x-small", onClick: () => this.showOptions(), title: "Display Deployment Settings"},
-                h("svg", {className: "slds-button__icon"},
-                  h("use", {xlinkHref: "symbols.svg#settings"})
-                )
-              ),
-              h("input", {
-                type: "file",
-                style: {display: "none"},
-                ref: "fileInput",
-                onChange: this.onImportPackage,
-                accept: "text/xml,.xml,application/zip,.zip"
-              })
-            )
-          ),
-          model.showOptions && h("div", {className: "options-text"},
-            h("h2", {className: "slds-text-title_bold slds-col slds-size_1-of-1"}, "Deployment Settings"),
-            h("div", {className: "slds-grid slds-grid_align-spread slds-wrap"},
-              Object.entries(model.deployOptions)
-                .filter(([_, value]) => typeof value === "boolean")
-                .map(([key, value]) =>
-                  h("div", {className: "slds-col slds-size_1-of-9 slds-p-around_x-small", key},
-                    h("label", {className: "slds-checkbox_toggle max-width-small"},
-                      h("span", {className: "slds-form-element__label slds-m-bottom_none"}, key.replace(/([A-Z])/g, " $1").replace(/^./, str => str.toUpperCase())),
-                      h("input", {type: "checkbox", name: key, checked: value, onChange: this.onUpdateDeployOptions}),
-                      h("span", {className: "slds-checkbox_faux_container center-label"},
-                        h("span", {className: "slds-checkbox_faux"}),
-                        h("span", {className: "slds-checkbox_on"}, "Enabled"),
-                        h("span", {className: "slds-checkbox_off"}, "Disabled"),
+            ),
+            model.showOptions && h("div", {},
+              h("h2", { id: "deployment-settings-heading", className: "options-card__title slds-text-title_bold slds-p-horizontal_small slds-m-horizontal_medium slds-m-top_xx-small slds-m-bottom_x-small" }, "Deployment Settings"),
+              h("section", { className: "options-card slds-box slds-theme_default slds-m-horizontal_medium slds-m-top_none slds-m-bottom_small", "aria-labelledby": "deployment-settings-heading" },
+                h("div", { className: "options-grid" },
+                  Object.entries(model.deployOptions)
+                    .filter(([_, value]) => typeof value === "boolean")
+                    .map(([key, value]) =>
+                      h("label", { className: "slds-checkbox_toggle options-toggle slds-m-around_none", key },
+                        h("span", { className: "slds-form-element__label slds-p-top_none slds-m-bottom_none" }, key.replace(/([A-Z])/g, " $1").replace(/^./, str => str.toUpperCase())),
+                        h("input", { type: "checkbox", name: key, checked: value, onChange: this.onUpdateDeployOptions }),
+                        h("span", { className: "slds-checkbox_faux_container" },
+                          h("span", { className: "slds-checkbox_faux" })
+                        )
                       )
+                    )
+                ),
+                h("div", { className: "slds-grid slds-wrap slds-m-top_medium" },
+                  h("div", { className: "slds-size_1-of-1 slds-medium-size_1-of-4 slds-p-right_small" },
+                    h("label", { className: "slds-form-element__label slds-p-around_none slds-m-horizontal_none slds-m-top_none slds-m-bottom_xx-small" }, "Test Level"),
+                    h("div", { className: "slds-form-element__control" },
+                      h("select", {
+                        className: "slds-select",
+                        value: model.deployOptions.testLevel,
+                        onChange: (e) => {
+                          model.deployOptions.testLevel = e.target.value;
+                          if (e.target.value === "RunSpecifiedTests") {
+                            setTimeout(() => {
+                              const specifiedTestsInput = document.querySelector('input[placeholder="Comma-separated test class names"]');
+                              if (specifiedTestsInput) {
+                                specifiedTestsInput.focus();
+                              }
+                            }, 0);
+                          }
+                          model.didUpdate();
+                        }
+                      },
+                        h("option", { value: "NoTestRun" }, "No Test Run"),
+                        h("option", { value: "RunSpecifiedTests" }, "Run Specified Tests"),
+                        h("option", { value: "RunRelevantTests" }, "Run Relevant Tests (beta)"),
+                        h("option", { value: "RunLocalTests" }, "Run Local Tests"),
+                        h("option", { value: "RunAllTestsInOrg" }, "Run All Tests in Org")
+                      )
+                    )
+                  ),
+                  model.deployOptions.testLevel === "RunSpecifiedTests" && h("div", { className: "slds-size_1-of-1 slds-medium-size_3-of-4" },
+                    h("label", { className: "slds-form-element__label slds-p-around_none slds-m-horizontal_none slds-m-top_none slds-m-bottom_xx-small" }, "Specified Tests"),
+                    h("div", { className: "slds-form-element__control" },
+                      h("input", {
+                        type: "text",
+                        className: "slds-input",
+                        placeholder: "Comma-separated test class names",
+                        value: model.deployOptions.runTests || "",
+                        onChange: (e) => {
+                          model.deployOptions.runTests = e.target.value;
+                          model.didUpdate();
+                        }
+                      })
                     )
                   )
                 )
+              )
             ),
-            h("div", {className: "slds-grid slds-grid_align-spread"},
-              h("div", {className: "slds-col slds-size_1-of-4 slds-p-around_x-small"},
-                h("label", {className: "slds-form-element__label"}, "Test Level"),
-                h("div", {className: "slds-form-element__control"},
-                  h("select", {
-                    className: "slds-select",
-                    value: model.deployOptions.testLevel,
-                    onChange: (e) => {
-                      model.deployOptions.testLevel = e.target.value;
-                      if (e.target.value === "RunSpecifiedTests") {
-                        setTimeout(() => {
-                          const specifiedTestsInput = document.querySelector('input[placeholder="Comma-separated test class names"]');
-                          if (specifiedTestsInput) {
-                            specifiedTestsInput.focus();
-                          }
-                        }, 0);
-                      }
-                      model.didUpdate();
-                    }
-                  },
-                  h("option", {value: "NoTestRun"}, "No Test Run"),
-                  h("option", {value: "RunSpecifiedTests"}, "Run Specified Tests"),
-                  h("option", {value: "RunRelevantTests"}, "Run Relevant Tests (beta)"),
-                  h("option", {value: "RunLocalTests"}, "Run Local Tests"),
-                  h("option", {value: "RunAllTestsInOrg"}, "Run All Tests in Org")
+            h("div", { id: "result-table", ref: "scroller" },
+              model.metadataObjects
+                ? h("div", { className: "result slds-grid" },
+                  h("div", { className: "slds-col" },
+                    h("ul", { className: "slds-accordion metadata-accordion" },
+                      model.metadataObjects.map(metadataObject => h(ObjectSelector, { metadataObject, model, onViewMetadata: this.onViewMetadata, key: metadataObject.xmlName }))),
+                    model.metadataFilter && model.metadataObjects.every(metadataObject => metadataObject.hidden)
+                      ? h("p", { className: "slds-text-color_weak slds-text-align_center slds-m-vertical_large" }, "No metadata types found.")
+                      : !model.deployRequestId && model.progress != "loading" ? h("p", { className: "slds-m-top_x-small" }, "Select what to download above, and then click the button below. If downloading fails, try unchecking some of the boxes.") : null
+                  ),
+                  h("div", { className: "slds-col" },
+                    h("pre", { className: "slds-m-horizontal_none slds-m-bottom_none slds-m-top_small" },
+                      h("code", { id: "packageXml", className: "language-markup" }, model.packageXml)
+                    )
                   )
                 )
-              ),
-              model.deployOptions.testLevel === "RunSpecifiedTests" && h("div", {className: "slds-col slds-size_3-of-4 slds-p-around_x-small"},
-                h("label", {className: "slds-form-element__label"}, "Specified Tests"),
-                h("div", {className: "slds-form-element__control"},
-                  h("input", {
-                    type: "text",
-                    className: "slds-input",
-                    placeholder: "Comma-separated test class names",
-                    value: model.deployOptions.runTests || "",
-                    onChange: (e) => {
-                      model.deployOptions.runTests = e.target.value;
-                      model.didUpdate();
-                    }
-                  })
-                )
-              )
+                : h("div", {}, model.logMessages.map(({ level, text }, index) => h("div", { key: index, className: "log-" + level }, text)))
             )
-          ),
-          h("div", {id: "result-table", ref: "scroller"},
-            model.metadataObjects
-              ? h("div", {className: "result slds-grid"},
-                h("div", {className: "slds-col"},
-                  h("br", {}),
-                  h("ul", {className: "slds-accordion"},
-                    model.metadataObjects.map(metadataObject => h(ObjectSelector, {metadataObject, model, onViewMetadata: this.onViewMetadata, key: metadataObject.xmlName}))),
-                  !model.deployRequestId ? h("p", {}, "Select what to download above, and then click the button below. If downloading fails, try unchecking some of the boxes.") : null
-                ),
-                h("div", {className: "slds-col"},
-                  h("pre", {className: "reset-margin"},
-                    h("code", {id: "packageXml", className: "language-markup"}, model.packageXml)
-                  )
-                )
-              )
-              : h("div", {}, model.logMessages.map(({level, text}, index) => h("div", {key: index, className: "log-" + level}, text)))
           )
-        )
         )
       )
     );
@@ -1245,18 +1242,7 @@ class ObjectSelector extends React.Component {
     this.onSelectMeta = this.onSelectMeta.bind(this);
     this.onSelectChild = this.onSelectChild.bind(this);
     this.onViewMetadataClick = this.onViewMetadataClick.bind(this);
-    this.onMouseEnter = this.onMouseEnter.bind(this);
-    this.onMouseLeave = this.onMouseLeave.bind(this);
     props.metadataObject.childXmlNames = [];
-    this.state = {
-      hoveredItem: null
-    };
-  }
-  onMouseEnter(item) {
-    this.setState({hoveredItem: item});
-  }
-  onMouseLeave() {
-    this.setState({hoveredItem: null});
   }
   onViewMetadataClick(e, metadataType, metadataName) {
     e.stopPropagation();
@@ -1265,11 +1251,11 @@ class ObjectSelector extends React.Component {
     }
   }
   onChange(e) {
-    let {metadataObject, model} = this.props;
+    let { metadataObject, model } = this.props;
     metadataObject.selected = e.target.checked;
     metadataObject.indeterminate = false;
     metadataObject.wildcard = !metadataObject.expanded;
-    if (metadataObject.expanded){
+    if (metadataObject.expanded) {
       metadataObject.childXmlNames.forEach(child => {
         child.selected = metadataObject.selected;
         child.indeterminate = false;
@@ -1285,9 +1271,9 @@ class ObjectSelector extends React.Component {
     model.generatePackageXml(model.metadataObjects.filter(metadataObject => metadataObject.selected));
     model.didUpdate();
   }
-  onSelectChild(child, e){
-    let {model} = this.props;
-    if (child.isFolder){
+  onSelectChild(child, e) {
+    let { model } = this.props;
+    if (child.isFolder) {
       // If clicking on the checkbox input itself, toggle selection
       if (e.target.nodeName === "INPUT") {
         child.selected = !child.selected;
@@ -1327,7 +1313,7 @@ class ObjectSelector extends React.Component {
       model.didUpdate();
     }
 
-    if (e.target.nodeName != "INPUT"){
+    if (e.target.nodeName != "INPUT") {
       e.preventDefault();
     }
   }
@@ -1343,7 +1329,7 @@ class ObjectSelector extends React.Component {
 
     const selectedChildren = parent.childXmlNames.filter(child => child.selected || child.indeterminate);
     const allSelected = selectedChildren.length === parent.childXmlNames.length
-                       && parent.childXmlNames.every(child => child.selected && !child.indeterminate);
+      && parent.childXmlNames.every(child => child.selected && !child.indeterminate);
 
     if (selectedChildren.length === 0) {
       // No children selected
@@ -1359,13 +1345,13 @@ class ObjectSelector extends React.Component {
       parent.indeterminate = true;
     }
   }
-  getMetaFolderProof(metadataObject){
-    if (metadataObject.xmlName == "Report" && !metadataObject.isFolder){
-      return {xmlName: "ReportFolder", directoryName: "*"};
-    } else if ((metadataObject.xmlName == "Dashboard" || metadataObject.xmlName == "Document") && !metadataObject.isFolder){
-      return {xmlName: metadataObject.xmlName + "Folder"};
-    } else if (metadataObject.xmlName == "EmailTemplate" && !metadataObject.isFolder){
-      return {xmlName: "EmailFolder"};
+  getMetaFolderProof(metadataObject) {
+    if (metadataObject.xmlName == "Report" && !metadataObject.isFolder) {
+      return { xmlName: "ReportFolder", directoryName: "*" };
+    } else if ((metadataObject.xmlName == "Dashboard" || metadataObject.xmlName == "Document") && !metadataObject.isFolder) {
+      return { xmlName: metadataObject.xmlName + "Folder" };
+    } else if (metadataObject.xmlName == "EmailTemplate" && !metadataObject.isFolder) {
+      return { xmlName: "EmailFolder" };
     } else {
       return metadataObject;
     }
@@ -1376,7 +1362,7 @@ class ObjectSelector extends React.Component {
    * @param {string} metaType - The metadata type XML name
    * @returns {boolean} - True if this metadata type should use REST API query
    */
-  shouldUseRestApiForList(metaType){
+  shouldUseRestApiForList(metaType) {
     // List of metadata types that require REST API query for listing
     const restApiTypes = ["ApprovalProcess"];
     return restApiTypes.includes(metaType);
@@ -1390,7 +1376,7 @@ class ObjectSelector extends React.Component {
    * @param {string} params.objectName - Object name to query (e.g., "ProcessDefinition")
    * @returns {Promise<Array>} - Array of metadata items
    */
-  async queryMetadataViaRest({metaName, folderName, objectName}){
+  async queryMetadataViaRest({ metaName, folderName, objectName }) {
     const query = `SELECT ${metaName}, ${folderName} FROM ${objectName}`;
     const allRecords = [];
     let queryUrl = `/services/data/v${apiVersion}/query/?q=` + encodeURIComponent(query);
@@ -1414,7 +1400,7 @@ class ObjectSelector extends React.Component {
    * @param {string} metaNameField - Field name that contains the metadata name (e.g., "DeveloperName")
    * @param {string} folderNameField - Field name that contains the folder/object name (e.g., "TableEnumOrId")
    */
-  buildChildMetadataFromRest(model, meta, records, metaNameField, folderNameField){
+  buildChildMetadataFromRest(model, meta, records, metaNameField, folderNameField) {
     meta.childXmlNames = []; // Reset children
 
     records.forEach(record => {
@@ -1445,19 +1431,24 @@ class ObjectSelector extends React.Component {
     meta.childXmlNames.sort((a, b) => a[model.sortMetadataBy] > b[model.sortMetadataBy] ? 1 : a[model.sortMetadataBy] < b[model.sortMetadataBy] ? -1 : 0);
   }
 
-  onSelectMeta(e, child){
-    if (!e || e.target.nodeName !== "INPUT"){
-      let {model, metadataObject} = this.props;
+  onSelectMeta(e, child) {
+    if (!e || e.target.nodeName !== "INPUT") {
+      let { model, metadataObject } = this.props;
       this.selectMeta(model, child ? child : metadataObject);
     }
   }
 
-  selectMeta(model, meta){
+  selectMeta(model, meta) {
     meta.expanded = !meta.expanded;
     meta.icon = meta.expanded ? "switch" : "chevronright";
-    if (meta.childXmlNames.length == 0 || model.deployRequestId || meta.childXmlNames[0].fullName == "*"){
+    if (meta.childXmlNames.length == 0 || model.deployRequestId || meta.childXmlNames[0].fullName == "*") {
 
       // Check if this metadata type should use REST API query
+      meta.loadingChildren = true;
+      const stopRowLoading = () => {
+        meta.loadingChildren = false;
+        model.didUpdate();
+      };
       if (this.shouldUseRestApiForList(meta.xmlName)) {
         model.spinFor(
           this.queryMetadataViaRest({
@@ -1466,25 +1457,25 @@ class ObjectSelector extends React.Component {
             objectName: "ProcessDefinition"
           }).then(records => {
             this.buildChildMetadataFromRest(model, meta, records, "DeveloperName", "TableEnumOrId");
-          })
+          }).finally(stopRowLoading)
         );
       } else {
         // Use standard listMetadata API
         let metaFolderProof = this.getMetaFolderProof(meta);
         model.spinFor(
-          sfConn.soap(sfConn.wsdl(apiVersion, "Metadata"), "listMetadata", {queries: {type: metaFolderProof.xmlName, folder: metaFolderProof.directoryName}}).then(res => {
+          sfConn.soap(sfConn.wsdl(apiVersion, "Metadata"), "listMetadata", { queries: { type: metaFolderProof.xmlName, folder: metaFolderProof.directoryName } }).then(res => {
 
-            if (res){
+            if (res) {
               meta.childXmlNames = []; //reset tab if wildcard is the only child
               let resArray = Array.isArray(res) ? res : res ? [res] : []; // only one element can be returned
               resArray.forEach(elt => {
                 elt.isFolder = elt.type.endsWith("Folder");
-                if (elt.isFolder){
+                if (elt.isFolder) {
                   elt.xmlName = meta.xmlName;
                   elt.directoryName = elt.fullName;
                   elt.childXmlNames = [];
                 }
-                if (model.includeManagedPackage || (!model.includeManagedPackage && !elt.namespacePrefix)){
+                if (model.includeManagedPackage || (!model.includeManagedPackage && !elt.namespacePrefix)) {
                   elt.parent = meta;
                   if (!meta.childXmlNames.some(existingElt => existingElt.fullName === elt.fullName)) {
                     meta.childXmlNames.push(elt);
@@ -1493,7 +1484,7 @@ class ObjectSelector extends React.Component {
               });
               meta.childXmlNames.sort((a, b) => a[model.sortMetadataBy] > b[model.sortMetadataBy] ? 1 : a[model.sortMetadataBy] < b[model.sortMetadataBy] ? -1 : 0);
             }
-          })
+          }).finally(stopRowLoading)
         );
       }
     } else {
@@ -1503,77 +1494,81 @@ class ObjectSelector extends React.Component {
   }
 
   render() {
-    let {metadataObject} = this.props;
+    let { metadataObject } = this.props;
+
+    const renderRowSpinner = name => h("span", { className: "metadata-row-spinner" },
+      h(Spinner, { size: "small", type: "brand", text: "Loading " + name + " items" })
+    );
 
     const renderChildren = (children, parentXmlName, parentType) => {
       if (!children || children.length === 0) {
         return null;
       }
 
-      return h("ul", {className: "slds-accordion", key: parentXmlName + "_children"},
+      return h("ul", { className: "slds-accordion metadata-accordion", key: parentXmlName + "_children" },
         children.map(child => {
           const metadataType = child.type || parentType || metadataObject.xmlName;
           const metadataName = child.fullName;
-          const isHovered = this.state.hoveredItem === child.fullName;
           const itemKey = parentXmlName + "_li_" + child.fullName;
 
-          return h("li", {key: itemKey, className: "slds-accordion__list-item", hidden: child.hidden},
-            h("section", {className: child.expanded ? "slds-accordion__section slds-is-open" : "slds-accordion__section"},
+          return h("li", { key: itemKey, className: "slds-accordion__list-item", hidden: child.hidden },
+            h("section", { className: child.expanded ? "slds-accordion__section slds-is-open" : "slds-accordion__section" },
               h("div", {
-                className: "slds-accordion__summary",
+                className: "slds-accordion__summary metadata-child-summary",
                 title: child.fullName,
-                onClick: (e) => this.onSelectChild(child, e),
-                onMouseEnter: () => !child.isFolder && this.onMouseEnter(child.fullName),
-                onMouseLeave: () => this.onMouseLeave(),
-                style: {position: "relative"}
+                tabIndex: -1,
+                onClick: (e) => this.onSelectChild(child, e)
               },
-              h("h4", {className: "slds-accordion__summary-heading"},
-                h("button", {
-                  "aria-controls": "accordion-details-" + child.fullName,
-                  "aria-expanded": child.expanded,
-                  "aria-label": child.isFolder
-                    ? child.fullName + ", press Enter to " + (child.expanded ? "collapse" : "open") + " the list of " + child.fullName + " items"
-                    : child.fullName,
-                  // Leaf rows have no expand/collapse action of their own; the checkbox is the only
-                  // real control, so the button is pulled out of the tab order instead of being a
-                  // second (confusingly nested) stop for the same row.
-                  tabIndex: child.isFolder ? 0 : -1,
-                  className: "slds-button slds-button_reset slds-accordion__summary-action"
-                },
-                child.isFolder ? h("svg", {className: "reset-transform slds-accordion__summary-action-icon slds-button__icon slds-button__icon_left", "aria-hidden": "true"},
-                  h("use", {xlinkHref: "symbols.svg#" + (child.icon ? child.icon : "chevronright")})
-                ) : null,
-                h("input", {
-                  type: "checkbox",
-                  className: !child.isFolder ? "margin-grandchild metadata" : "metadata",
-                  checked: !!child.selected,
-                  "aria-label": child.isFolder ? "Select all items in " + child.fullName : "Select " + child.fullName,
-                  ref: (input) => {
-                    if (input) {
-                      input.indeterminate = !!child.indeterminate;
-                    }
-                  }
-                }),
-                h("span", {
-                  className: "slds-text-body_small slds-accordion__summary-content",
-                  title: child.fullName,
-                  style: {display: "inline-flex", alignItems: "center", gap: "0.5rem"}
-                },
-                child.fullName + (child.expanded ? " (" + child.childXmlNames.length + ")" : ""),
-                !child.isFolder && isHovered && !metadataType.toLowerCase().includes("bundle") && h("svg", {
-                  className: "slds-icon slds-icon_x-small slds-icon-text-default",
-                  style: {cursor: "pointer", flexShrink: 0},
-                  viewBox: "0 0 52 52",
-                  onClick: (e) => this.onViewMetadataClick(e, metadataType, metadataName),
-                  title: "View metadata"
-                },
-                h("use", {xlinkHref: "symbols.svg#preview"})
-                )
-                )
-                )
-              )
+                h("h4", { className: "slds-accordion__summary-heading metadata-child-summary-heading" },
+                  // Only folders can expand, so leaf rows have no chevron (and no extra tab stop).
+                  child.isFolder ? h("button", {
+                    type: "button",
+                    "aria-controls": "accordion-details-" + child.fullName,
+                    "aria-expanded": child.expanded,
+                    "aria-label": child.fullName + ", press Enter to " + (child.expanded ? "collapse" : "open") + " the list of " + child.fullName + " items",
+                    className: "slds-button slds-button_reset slds-accordion__summary-action slds-no-flex metadata-accordion-action"
+                  },
+                    h("svg", { className: "slds-button__icon slds-button__icon_left", "aria-hidden": "true" },
+                      h("use", { xlinkHref: "symbols.svg#" + (child.icon ? child.icon : "chevronright") })
+                    )
+                  ) : null,
+                  h("span", { className: "slds-checkbox metadata-selection-checkbox" + (!child.isFolder ? " margin-grandchild" : ""), onClick: (e) => e.stopPropagation() },
+                    h("input", {
+                      type: "checkbox",
+                      id: "metadata-" + itemKey,
+                      checked: !!child.selected,
+                      onChange: (e) => this.onSelectChild(child, e),
+                      "aria-label": child.isFolder ? "Select all items in " + child.fullName : "Select " + child.fullName,
+                      ref: (input) => {
+                        if (input) {
+                          input.indeterminate = !!child.indeterminate;
+                        }
+                      }
+                    }),
+                    h("label", { className: "slds-checkbox__label", htmlFor: "metadata-" + itemKey },
+                      h("span", { className: "slds-checkbox_faux" }),
+                      h("span", { className: "slds-assistive-text" }, child.isFolder ? "Select all items in " + child.fullName : "Select " + child.fullName)
+                    )
+                  ),
+                  h("span", {
+                    className: "slds-accordion__summary-content",
+                    title: child.fullName,
+                    style: { display: "inline-flex", alignItems: "center", gap: "0.5rem" }
+                  },
+                    child.fullName + (child.expanded ? " (" + child.childXmlNames.length + ")" : ""),
+                    !child.isFolder && !metadataType.toLowerCase().includes("bundle") && h("svg", {
+                      className: "slds-icon slds-icon_x-small slds-icon-text-default slds-shrink-none metadata-preview-icon",
+                      viewBox: "0 0 52 52",
+                      onClick: (e) => this.onViewMetadataClick(e, metadataType, metadataName),
+                      title: "View metadata"
+                    },
+                      h("use", { xlinkHref: "symbols.svg#preview" })
+                    )
+                  )
+                ),
+                child.loadingChildren && renderRowSpinner(child.fullName)
               ),
-              child.expanded && h("div", {className: "slds-accordion__content", id: "accordion-details-" + child.fullName},
+              child.expanded && h("div", { className: "slds-accordion__content", id: "accordion-details-" + child.fullName },
                 renderChildren(child.childXmlNames, child.fullName, metadataType)
               )
             )
@@ -1582,47 +1577,55 @@ class ObjectSelector extends React.Component {
       );
     };
 
-    const isHovered = this.state.hoveredItem === metadataObject.xmlName;
-    return h("li", {className: "slds-accordion__list-item", hidden: metadataObject.hidden, key: metadataObject.xmlName},
-      h("section", {className: metadataObject.expanded ? "slds-accordion__section slds-is-open" : "slds-accordion__section"},
+    return h("li", { className: "slds-accordion__list-item", hidden: metadataObject.hidden, key: metadataObject.xmlName },
+      h("section", { className: metadataObject.expanded ? "slds-accordion__section slds-is-open" : "slds-accordion__section" },
         h("div", {
           className: "slds-accordion__summary",
           title: metadataObject.xmlName,
+          tabIndex: -1,
           onClick: (event) => { this.onSelectMeta(event); }
         },
-        h("h3", {className: "slds-accordion__summary-heading"},
-          h("button", {
-            "aria-controls": "accordion-details-" + metadataObject.xmlName,
-            "aria-expanded": metadataObject.expanded,
-            "aria-label": metadataObject.xmlName + ", press Enter to " + (metadataObject.expanded ? "collapse" : "open") + " the list of " + metadataObject.xmlName + " items",
-            className: "slds-button slds-button_reset slds-accordion__summary-action"
-          },
-          h("svg", {className: "reset-transform slds-accordion__summary-action-icon slds-button__icon slds-button__icon_left", "aria-hidden": "true"},
-            h("use", {xlinkHref: "symbols.svg#" + (metadataObject.icon ? metadataObject.icon : "chevronright")})
+          h("h3", { className: "slds-accordion__summary-heading" },
+            h("button", {
+              type: "button",
+              "aria-controls": "accordion-details-" + metadataObject.xmlName,
+              "aria-expanded": metadataObject.expanded,
+              "aria-label": metadataObject.xmlName + ", press Enter to " + (metadataObject.expanded ? "collapse" : "open") + " the list of " + metadataObject.xmlName + " items",
+              className: "slds-button slds-button_reset slds-accordion__summary-action slds-no-flex metadata-accordion-action"
+            },
+              h("svg", { className: "slds-button__icon slds-button__icon_left", "aria-hidden": "true" },
+                h("use", { xlinkHref: "symbols.svg#" + (metadataObject.icon ? metadataObject.icon : "chevronright") })
+              )
+            ),
+            h("span", { className: "slds-checkbox metadata-selection-checkbox", onClick: (e) => e.stopPropagation() },
+              h("input", {
+                type: "checkbox",
+                id: "metadata-" + metadataObject.xmlName,
+                checked: !!metadataObject.selected,
+                onChange: this.onChange,
+                key: metadataObject.xmlName,
+                "aria-label": "Select all " + metadataObject.xmlName,
+                ref: (input) => {
+                  if (input) {
+                    input.indeterminate = !!metadataObject.indeterminate;
+                  }
+                }
+              }),
+              h("label", { className: "slds-checkbox__label", htmlFor: "metadata-" + metadataObject.xmlName },
+                h("span", { className: "slds-checkbox_faux" }),
+                h("span", { className: "slds-assistive-text" }, "Select all " + metadataObject.xmlName)
+              )
+            ),
+            h("span", {
+              className: "slds-accordion__summary-content",
+              title: metadataObject.xmlName
+            },
+              metadataObject.xmlName + (metadataObject.expanded ? " (" + metadataObject.childXmlNames.length + ")" : "")
+            )
           ),
-          h("input", {
-            type: "checkbox",
-            className: "metadata",
-            checked: !!metadataObject.selected,
-            onChange: this.onChange,
-            key: metadataObject.xmlName,
-            "aria-label": "Select all " + metadataObject.xmlName,
-            ref: (input) => {
-              if (input) {
-                input.indeterminate = !!metadataObject.indeterminate;
-              }
-            }
-          }),
-          h("span", {
-            className: "slds-accordion__summary-content",
-            title: metadataObject.xmlName
-          },
-          metadataObject.xmlName + (metadataObject.expanded ? " (" + metadataObject.childXmlNames.length + ")" : "")
-          )
-          )
-        )
+          metadataObject.loadingChildren && renderRowSpinner(metadataObject.xmlName)
         ),
-        metadataObject.expanded && h("div", {className: "slds-accordion__content", id: "accordion-details-" + metadataObject.xmlName},
+        metadataObject.expanded && h("div", { className: "slds-accordion__content", id: "accordion-details-" + metadataObject.xmlName },
           renderChildren(metadataObject.childXmlNames, metadataObject.xmlName, metadataObject.xmlName)
         )
       )
@@ -1645,8 +1648,8 @@ class ObjectSelector extends React.Component {
       model.getDeploymentComponentsAndPackageXml(deployRequestId);
     }
     model.reactCallback = cb => {
-      ReactDOM.render(h(App, {model}), root, cb);
+      ReactDOM.render(h(App, { model }), root, cb);
     };
-    ReactDOM.render(h(App, {model}), root);
+    ReactDOM.render(h(App, { model }), root);
   });
 }

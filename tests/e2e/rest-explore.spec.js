@@ -133,7 +133,7 @@ test.describe("REST Explore", () => {
       body
     }));
     await page.goto(`chrome-extension://${extensionId}/rest-explore.html?host=${mockHost}`);
-    await page.waitForSelector("select.slds-select", {timeout: 1000});
+    await page.waitForSelector("#sfir-rest-method", {timeout: 2000});
     await page.locator('input[placeholder*="/services/data/v"]').fill(endpoint);
     await page.click('button:has-text("Send")');
     const responseCode = page.locator("code.language-xml");

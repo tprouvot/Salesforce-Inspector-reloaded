@@ -164,4 +164,124 @@ test.describe("REST Explore", () => {
 
     expect(await responseCode.evaluate(el => el.textContent)).toBe(malformed);
   });
+
+  test("Request History, Saved Requests And Templates Toolbar", async ({page, context, extensionId}) => {
+    const selectSource = (source) => page.locator(`label[for="sfir-query-source-${source}"]`).click();
+
+    await context.addInitScript(version => {
+      window.localStorage.setItem("restQueryHistory", JSON.stringify([
+        {key: 1, method: "GET", endpoint: `/services/data/v${version}/limits`, body: ""},
+        {key: 2, method: "POST", endpoint: `/services/data/v${version}/sobjects/Account/`, body: '{"Name":"Acme"}'}
+      ]));
+      window.localStorage.setItem("restSavedQueryHistory", JSON.stringify([
+        {key: 10, label: "Create Account", method: "POST", endpoint: `/services/data/v${version}/sobjects/Account/`, body: '{"Name":"Saved"}'}
+      ]));
+    }, apiVersion);
+
+    await page.goto(`chrome-extension://${extensionId}/rest-explore.html?host=${mockHost}`);
+    await page.waitForSelector("select.slds-select", {timeout: 1000});
+
+    const endpointInput = page.locator('input[placeholder*="/services/data/v"]');
+    const methodSelect = page.locator('select.slds-select:has(option[value="GET"])');
+    const bodyInput = page.locator("textarea.slds-textarea");
+    const saveBtn = page.getByRole("button", {name: "Save Query"});
+    const sendBtn = page.getByRole("button", {name: "Send"});
+    const listbox = page.locator("#query-search-listbox");
+    const options = listbox.locator("[role='option']");
+
+    // Save Query sits on the Send row, and no inline Clear button clutters the toolbar.
+    const saveBox = await saveBtn.boundingBox();
+    const sendBox = await sendBtn.boundingBox();
+    expect(Math.abs(saveBox.y - sendBox.y), "Save Query sits on the Send row").toBeLessThan(2);
+    await expect(page.locator(".sfir-query-toolbar button", {hasText: "Clear"})).toHaveCount(0);
+
+    // 1. All is selected by default, sits directly after Request, and left-aligns its dropdown to the search input.
+    const requestHeading = await page.getByRole("heading", {name: "Request", exact: true}).boundingBox();
+    const toolbarBox = await page.locator(".sfir-query-toolbar").boundingBox();
+    expect(toolbarBox.x - (requestHeading.x + requestHeading.width), "toolbar sits directly after Request").toBeLessThan(24);
+
+    const searchAll = page.getByRole("combobox", {name: "Search all"});
+    await searchAll.click();
+    const searchInputBox = await searchAll.boundingBox();
+    const openListboxBox = await listbox.boundingBox();
+    expect(Math.abs(openListboxBox.x - searchInputBox.x), "dropdown left-aligns with the search input").toBeLessThan(2);
+    expect(openListboxBox.width, "dropdown is at least as wide as the search input").toBeGreaterThanOrEqual(searchInputBox.width - 1);
+    await expect(listbox.locator(".slds-listbox__option-header")).toHaveText(["History", "Saved", "Templates"]);
+    await searchAll.fill("create account");
+    await expect(listbox.locator(".slds-badge_inverse")).toHaveText("Create Account");
+
+    // 2. Search History across method and endpoint, with highlighted matches and method badges.
+    await selectSource("history");
+    const history = page.getByRole("combobox", {name: "Search history"});
+    await history.click();
+    await expect(options).toHaveCount(2);
+    await history.fill("post account");
+    await expect(options).toHaveCount(1);
+    await expect(options.first().locator(".sfir-query-badge")).toHaveText("POST");
+    await expect(options.first().locator(".sfir-search-match")).toHaveText(["POST", "Account"]);
+
+    // Deleting a history item is immediate and does not overwrite the active request.
+    await history.fill("");
+    await expect(options).toHaveCount(2);
+    await options.nth(1).locator(".sfir-combobox-delete").click();
+    await expect(options).toHaveCount(1);
+
+    // 3. Saved requests show label and method badges, restore request fields, and confirm before delete.
+    await selectSource("saved");
+    const saved = page.getByRole("combobox", {name: "Search saved"});
+    await saved.click();
+    await expect(options).toHaveCount(1);
+    await expect(options.first().locator(".slds-badge_inverse")).toHaveText("Create Account");
+    await options.first().click();
+    await expect(methodSelect).toHaveValue("POST");
+    await expect(endpointInput).toHaveValue(`/services/data/v${apiVersion}/sobjects/Account/`);
+    await expect(bodyInput).toHaveValue('{"Name":"Saved"}');
+
+    await saveBtn.click();
+    const modal = page.getByRole("dialog");
+    const labelInput = modal.getByLabel("Label (optional)");
+    await expect(labelInput).toHaveValue("Create Account");
+    await modal.getByRole("button", {name: "Cancel", exact: true}).click();
+
+    await saved.click();
+    page.once("dialog", dialog => dialog.dismiss());
+    await options.first().locator(".sfir-combobox-delete").click();
+    await expect(options).toHaveCount(1);
+    await saved.press("Escape");
+
+    // 4. Empty endpoint disables Save Query; saving via modal shows toast and resets label.
+    await endpointInput.fill("");
+    await expect(saveBtn).toBeDisabled();
+
+    await methodSelect.selectOption("PATCH");
+    await endpointInput.fill(`/services/data/v${apiVersion}/sobjects/Account/001000000000001AAA`);
+    await bodyInput.fill('{"Name":"Patched"}');
+    await saveBtn.click();
+    await labelInput.fill("Patch Account");
+    await labelInput.press("Enter");
+    await expect(modal).toHaveCount(0);
+
+    const toast = page.locator(".slds-notify_toast[role='status']");
+    await expect(toast.getByRole("heading", {name: "Saved"})).toBeVisible();
+
+    // PATCH and DELETE on the same endpoint do not overwrite one another in Saved or History.
+    await methodSelect.selectOption("DELETE");
+    await bodyInput.fill("");
+    await saveBtn.click();
+    await expect(labelInput).toHaveValue("");
+    await labelInput.fill("Delete Account");
+    await modal.getByRole("button", {name: "Save"}).click();
+    await saved.click();
+    await expect(options).toHaveCount(3);
+
+    // 5. Templates are searchable and read-only.
+    await selectSource("templates");
+    const templates = page.getByRole("combobox", {name: "Search templates"});
+    await templates.fill("limits");
+    await expect(options).toHaveCount(1);
+    await expect(options.first().locator(".sfir-combobox-delete")).toHaveCount(0);
+    await options.first().click();
+    await expect(methodSelect).toHaveValue("GET");
+    await expect(endpointInput).toHaveValue(`/services/data/v${apiVersion}/limits`);
+  });
 });

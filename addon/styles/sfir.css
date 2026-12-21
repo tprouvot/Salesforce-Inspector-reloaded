@@ -202,6 +202,89 @@ a.download-salesforce {
   font-size: 0.875rem;
 }
 
+/*
+ * Payload editor overlay (same trick as the Data Export query editor): a transparent textarea sits on
+ * top of a Prism-highlighted <pre>, so the real caret/selection/resize handle stay native while the
+ * colored JSON shows through underneath. Font metrics, box model and wrapping below MUST stay
+ * identical between both layers or the characters drift out of alignment.
+ * Wrapping is disabled (wrap="off" + white-space: pre) so a vertical scrollbar in the textarea
+ * can never change where lines break in one layer but not the other.
+ */
+.sfir-payload-editor {
+  position: relative;
+  width: 100%;
+}
+
+.sfir-payload-editor textarea.sfir-generate-event-payload,
+.sfir-payload-editor .sfir-payload-highlight {
+  display: block;
+  box-sizing: border-box;
+  font-family: Consolas, Menlo, Monaco, "Courier New", monospace;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  letter-spacing: normal;
+  white-space: pre;
+  word-wrap: normal;
+  tab-size: 4;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+}
+
+.sfir-payload-editor textarea.sfir-generate-event-payload {
+  position: relative;
+  z-index: 1;
+  /* !important: SLDS sets color/background-color again on :focus:valid and [disabled] with higher specificity. */
+  background-color: transparent !important;
+  color: transparent !important;
+  caret-color: #16325c;
+  /* Overlay layer provides the visible border. */
+  border-color: transparent;
+}
+
+.sfir-payload-editor textarea.sfir-generate-event-payload.sfir-payload-plain {
+  /* Colorization is disabled above MAX_PAYLOAD_HIGHLIGHT_LENGTH (event-monitor.js), so there is no
+     highlighted backdrop to show through anymore - make the real text visible again. */
+  color: #000000 !important;
+}
+
+.sfir-payload-editor textarea.sfir-generate-event-payload::selection {
+  /* The browser paints ::selection as an opaque rect over the real textarea, hiding the highlighted
+     layer underneath, so use a plain readable color for selected text. */
+  color: #16325c;
+  background-color: rgba(21, 137, 238, 0.35);
+}
+
+.sfir-payload-editor .sfir-payload-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--slds-g-color-surface-container-1, #fff);
+  border-color: var(--slds-s-input-color-border, #c9c9c9);
+}
+
+.sfir-payload-editor .sfir-payload-highlight code {
+  display: block;
+  font: inherit;
+  white-space: inherit;
+  background: none;
+  text-shadow: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  /* Override prism.css's code[class*="language-"] box (own scroll area) in case a language class is ever added. */
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+
 /* API Statistics Error Link Styles */
 .sfir-error-link {
   cursor: pointer;

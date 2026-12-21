@@ -1017,4 +1017,109 @@ test.describe("Data Export", () => {
     await expect(menu.locator(".dropdown-item.selected")).toHaveCount(2);
   });
 
+
+  test("History Only Records Completed Exports", async ({page, extensionId}) => {
+    const readHistory = () => page.evaluate(() => JSON.parse(localStorage.getItem("insextQueryHistory") || "[]"));
+    const query = "SELECT Id, Name, Type FROM Account WHERE Name like 'Test Account%'";
+    await page.goto(`chrome-extension://${extensionId}/data-export.html?host=${mockHost}`);
+    await page.waitForSelector("textarea#query", {timeout: 2000});
+    await page.locator("textarea#query").fill(query);
+
+    // A failed export is not recorded.
+    await page.route("**/query/?q=*", route => route.fulfill({
+      status: 400,
+      contentType: "application/json",
+      headers: {"access-control-allow-origin": "*"},
+      body: JSON.stringify([{message: "unexpected token", errorCode: "MALFORMED_QUERY"}])
+    }));
+    await page.click("button:has-text('Run Export')");
+    await expect(page.locator(".result-status")).toContainText("Error", {timeout: 2000});
+    expect(await readHistory()).toHaveLength(0);
+    await page.unroute("**/query/?q=*");
+
+    // Query Plan is not recorded either.
+    await page.route("**/query/?explain=*", route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: {"access-control-allow-origin": "*"},
+      body: JSON.stringify({plans: [{cardinality: 1, fields: [], leadingOperationType: "TableScan", notes: [], relativeCost: 0.5, sobjectCardinality: 10, sobjectType: "Account"}]})
+    }));
+    await Promise.all([
+      page.waitForResponse("**/query/?explain=*"),
+      page.click("button:has-text('Query Plan')")
+    ]);
+    expect(await readHistory()).toHaveLength(0);
+    await page.unroute("**/query/?explain=*");
+
+    // A completed export is.
+    await page.click("button:has-text('Run Export')");
+    await expect(page.locator(".result-status")).toContainText("Exported", {timeout: 2000});
+    expect(await readHistory()).toEqual([{query, useToolingApi: false}]);
+  });
+
+  test("Existing Saved Entries Without A Query Are Kept", async ({page, context, extensionId}) => {
+    await context.addInitScript(() => {
+      if (location.pathname.endsWith("data-export.html")) {
+        window.localStorage.setItem("insextSavedQueryHistory", JSON.stringify([
+          {query: "SELECT Id FROM Account", useToolingApi: false},
+          {label: "legacy entry without a query"}
+        ]));
+      }
+    });
+    await page.goto(`chrome-extension://${extensionId}/data-export.html?host=${mockHost}`);
+    await page.waitForSelector("textarea#query", {timeout: 2000});
+
+    // The legacy entry is kept and listed, even without a query.
+    await selectQuerySource(page, "saved");
+    await page.getByRole("combobox", {name: "Search saved"}).click();
+    await expect(page.locator("#query-search-listbox [role='option']")).toHaveCount(2);
+
+    // Saving a new query keeps the legacy entry instead of dropping it.
+    await page.locator("textarea#query").fill("SELECT Id FROM Contact");
+    await page.getByRole("button", {name: "Save Query"}).click();
+    await page.getByRole("dialog").getByRole("button", {name: "Save"}).click();
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("insextSavedQueryHistory")).length)).toBe(3);
+  });
+
+  test("Clearing History From Another Page Refreshes The Open Page", async ({page, context, extensionId}) => {
+    await context.addInitScript(() => {
+      if (location.pathname.endsWith("data-export.html")) {
+        window.localStorage.setItem("insextQueryHistory", JSON.stringify([
+          {query: "SELECT Id FROM Account", useToolingApi: false},
+          {query: "SELECT Id FROM Contact", useToolingApi: false}
+        ]));
+      }
+    });
+    await page.goto(`chrome-extension://${extensionId}/data-export.html?host=${mockHost}`);
+    await page.waitForSelector("textarea#query", {timeout: 2000});
+    await selectQuerySource(page, "history");
+    const history = page.getByRole("combobox", {name: "Search history"});
+    const options = page.locator("#query-search-listbox [role='option']");
+    await history.click();
+    await expect(options).toHaveCount(2);
+
+    // Same thing the Options page does for "Clear Query History", without reloading this page.
+    const other = await context.newPage();
+    await other.goto(`chrome-extension://${extensionId}/options.html?host=${mockHost}`);
+    await other.evaluate(() => localStorage.removeItem("insextQueryHistory"));
+    await other.close();
+
+    await page.bringToFront();
+    await history.click();
+    await expect(options).toHaveCount(0);
+  });
+
+  test("Query Source Scope Is Remembered", async ({page, extensionId}) => {
+    await page.goto(`chrome-extension://${extensionId}/data-export.html?host=${mockHost}`);
+    await page.waitForSelector("textarea#query", {timeout: 2000});
+    await expect(page.getByRole("combobox", {name: "Search all"})).toBeVisible();
+
+    await selectQuerySource(page, "saved");
+    await expect(page.getByRole("combobox", {name: "Search saved"})).toBeVisible();
+
+    await page.reload();
+    await page.waitForSelector("textarea#query", {timeout: 2000});
+    await expect(page.getByRole("combobox", {name: "Search saved"})).toBeVisible();
+    await expect(page.locator("#sfir-query-source-saved")).toBeChecked();
+  });
 });

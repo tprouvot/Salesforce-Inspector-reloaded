@@ -4,8 +4,8 @@ import {getLinkTarget, nullToEmptyString, isOptionEnabled, PromptTemplate, Const
 /* global initButton */
 import {Enumerable, DescribeInfo, initScrollTable, s} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
-import {QueryToolbar, SaveQueryModal} from "./components/SldsCombobox.js";
-import Toast from "./components/Toast.js";
+import {QueryToolbar} from "./components/SldsCombobox.js";
+import {SaveQueryFlow, ToastController} from "./query-save-flow.js";
 import {dropdownEntries, isGraphqlQuery, queryLanguage, renderHighlightedText, renderQueryItem, splitSavedQuery} from "./query-search-utils.js";
 
 // Prism re-tokenizes and rewrites the whole highlight layer on every keystroke. Past this length the
@@ -16,7 +16,7 @@ const MAX_HIGHLIGHT_LENGTH = 100000;
 function createQueryHistory(storageKey, max) {
   const isSaved = storageKey === "insextSavedQueryHistory";
   return new StorageHistory(storageKey, max, {
-    isValidEntry: (e) => typeof e === "object" && e !== null && typeof e.query === "string" && e.query.length > 0,
+    isValidNewEntry: (e) => typeof e === "object" && e !== null && typeof e.query === "string" && e.query.trim().length > 0,
     matchAdd: (e, ent) => e.query === ent.query && e.useToolingApi === ent.useToolingApi,
     matchRemove: (e, ent) => e.query === ent.query && e.useToolingApi === ent.useToolingApi,
     sortComparator: isSaved ? (a, b) => (a.query > b.query ? 1 : b.query > a.query ? -1 : 0) : null,
@@ -62,8 +62,10 @@ class Model {
     let savedNb = localStorage.getItem("numberOfQueriesSaved");
     this.savedHistory = createQueryHistory("insextSavedQueryHistory", savedNb ? savedNb : 50);
     this.selectedSavedEntry = null;
-    this.toast = null;
-    this.toastTimeout = null;
+    // The Options page can clear these lists while this page is open
+    this.queryHistory.watchExternalChanges(() => this.didUpdate());
+    this.savedHistory.watchExternalChanges(() => this.didUpdate());
+    this.toaster = new ToastController(() => this.didUpdate());
     this.showAutocomplete = false;
     this.expandAutocomplete = false;
     this.resultsFilter = "";
@@ -260,42 +262,16 @@ class Model {
       this.selectedSavedEntry = null;
     }
   }
-  showToast(variant, title, message) {
-    clearTimeout(this.toastTimeout);
-    this.toast = {variant, title, message};
-    this.didUpdate();
-    this.toastTimeout = setTimeout(() => {
-      this.toast = null;
-      this.toastTimeout = null;
-      this.didUpdate();
-    }, 2000);
-  }
-  closeToast() {
-    clearTimeout(this.toastTimeout);
-    this.toastTimeout = null;
-    this.toast = null;
-    this.didUpdate();
-  }
   addToHistory() {
     if (!this.queryInput?.value.trim()) {
       return false;
     }
     const entry = {query: this.getQueryToSave(), useToolingApi: this.queryTooling};
-    this.savedHistory.add(entry);
-    const wasSaved = this.savedHistory.list.some(
-      saved => saved.query === entry.query && saved.useToolingApi === entry.useToolingApi
-    );
-    if (!wasSaved) {
+    if (!this.savedHistory.add(entry)) {
       return false;
     }
     this.queryName = "";
     return true;
-  }
-  deleteHistoryEntry(entry) {
-    this.queryHistory.remove(entry);
-  }
-  deleteSavedEntry(entry) {
-    this.savedHistory.remove(entry);
   }
   getQueryToSave() {
     return this.queryName != "" ? this.queryName + ":" + this.queryInput.value.trim() : this.queryInput.value.trim();
@@ -898,15 +874,10 @@ class Model {
     let query = vm.enableQueryTypoFix ? vm.removeTypo(vm.queryInput.value) : vm.queryInput.value;
     vm.queryInput.value = query; // Update the input value with the cleaned query
 
-    // Save query to history immediately when export is initiated
-    if (query.trim()) {
-      vm.queryHistory.add({query, useToolingApi: vm.queryTooling});
-    }
-
     function batchHandler(batch) {
       return batch.catch(err => {
         if (err.name == "AbortError") {
-          return {records: [], done: true, totalSize: -1};
+          return {records: [], done: true, totalSize: -1, aborted: true};
         }
         throw err;
       }).then(data => {
@@ -949,6 +920,10 @@ class Model {
           vm.updatedExportedData();
           vm.didUpdate();
           return pr;
+        }
+        // Only completed exports are kept in the history, not failed or aborted ones.
+        if (!data.aborted) {
+          vm.queryHistory.add({query, useToolingApi: exportedData.isTooling});
         }
         if (recs == 0) {
           vm.isWorking = false;
@@ -1055,12 +1030,6 @@ class Model {
     let vm = this; // eslint-disable-line consistent-this
     vm.hideAutocomplete();
     let exportedData = new RecordTable(vm);
-
-    // Save query to history immediately when query plan is initiated
-    const query = vm.queryInput.value.trim();
-    if (query) {
-      vm.queryHistory.add({query, useToolingApi: vm.queryTooling});
-    }
 
     vm.spinFor(sfConn.rest("/services/data/v" + apiVersion + "/query/?explain=" + encodeURIComponent(vm.queryInput.value)).then(res => {
       exportedData.addToTable(res.plans);
@@ -1421,9 +1390,7 @@ class App extends React.Component {
     this.onQueryAllChange = this.onQueryAllChange.bind(this);
     this.onQueryToolingChange = this.onQueryToolingChange.bind(this);
     this.onPrefHideRelationsChange = this.onPrefHideRelationsChange.bind(this);
-    this.onOpenSaveModal = this.onOpenSaveModal.bind(this);
-    this.onConfirmSaveModal = this.onConfirmSaveModal.bind(this);
-    this.onCloseSaveModal = this.onCloseSaveModal.bind(this);
+    this.saveFlow = new SaveQueryFlow(this, {noun: "query", isEmpty: model => !model.queryInput?.value.trim()});
     this.onToggleHelp = this.onToggleHelp.bind(this);
     this.onToggleAI = this.onToggleAI.bind(this);
     this.onToggleExpand = this.onToggleExpand.bind(this);
@@ -1504,27 +1471,6 @@ class App extends React.Component {
     model.prefHideRelations = !model.prefHideRelations;
     model.updatedExportedData();
     model.didUpdate();
-  }
-  onOpenSaveModal(e) {
-    e.preventDefault();
-    let {model} = this.props;
-    if (!model.queryInput?.value.trim()) {
-      return;
-    }
-    this.setState({isSaveModalOpen: true});
-  }
-  onConfirmSaveModal(label) {
-    let {model} = this.props;
-    model.setQueryName(label);
-    this.setState({isSaveModalOpen: false});
-    if (model.addToHistory()) {
-      model.showToast("success", "Saved", "Query saved successfully.");
-    } else {
-      model.didUpdate();
-    }
-  }
-  onCloseSaveModal() {
-    this.setState({isSaveModalOpen: false});
   }
   onToggleHelp(e) {
     e.preventDefault();
@@ -1781,21 +1727,6 @@ class App extends React.Component {
     this.setState({contextMenu: null});
   }
 
-  onDeleteHistoryEntry(entry) {
-    let {model} = this.props;
-    model.deleteHistoryEntry(entry);
-    model.didUpdate();
-  }
-
-  onDeleteSavedEntry(entry) {
-    if (!confirm("Are you sure you want to remove this saved query?")) {
-      return;
-    }
-    let {model} = this.props;
-    model.deleteSavedEntry(entry);
-    model.didUpdate();
-  }
-
   querySources() {
     let {model} = this.props;
     const renderEntry = (renderItem) => (entry, searchValue, isObjectSuggest) => (isObjectSuggest
@@ -1809,7 +1740,7 @@ class App extends React.Component {
         getResults: dropdownEntries,
         renderEntry: renderEntry((entry, searchValue) => renderQueryItem({query: entry.query, useToolingApi: entry.useToolingApi}, searchValue)),
         select: (entry) => { model.selectedHistoryEntry = entry; model.selectHistoryEntry(); model.didUpdate(); },
-        remove: (entry) => this.onDeleteHistoryEntry(entry)
+        remove: this.saveFlow.deleteHistory
       },
       {
         id: "saved",
@@ -1818,7 +1749,7 @@ class App extends React.Component {
         getResults: dropdownEntries,
         renderEntry: renderEntry((entry, searchValue) => renderQueryItem({...splitSavedQuery(entry.query), useToolingApi: entry.useToolingApi}, searchValue)),
         select: (entry) => { model.selectedSavedEntry = entry; model.selectSavedEntry(); model.didUpdate(); },
-        remove: (entry) => this.onDeleteSavedEntry(entry)
+        remove: this.saveFlow.deleteSaved
       },
       {
         id: "templates",
@@ -1931,6 +1862,7 @@ class App extends React.Component {
 
   renderQuerySection() {
     return h(QueryToolbar, {
+      storageKey: "queryToolbarSourceDataExport",
       sources: this.querySources()
     });
   }
@@ -1988,18 +1920,7 @@ class App extends React.Component {
         ...model.userInfoModel.getProps(),
         utilityItems
       }),
-      model.toast && h(Toast, {
-        variant: model.toast.variant,
-        title: model.toast.title,
-        message: model.toast.message,
-        onClose: () => model.closeToast()
-      }),
-      h(SaveQueryModal, {
-        isOpen: this.state.isSaveModalOpen,
-        defaultLabel: model.queryName,
-        onSave: this.onConfirmSaveModal,
-        onCancel: this.onCloseSaveModal
-      }),
+      this.saveFlow.render(),
 
       h("div", {className: "slds-m-top_xx-large sfir-page-container"},
         h("div", {className: "slds-card slds-m-around_medium"},
@@ -2127,7 +2048,7 @@ class App extends React.Component {
                     h("button", {tabIndex: 1, disabled: model.isWorking, onClick: this.onExport, title: "Ctrl+Enter / F5", className: "slds-button slds-button_brand"}, "Run Export")
                   ),
                   h("li", {className: "slds-button-group-item"},
-                    h("button", {tabIndex: 2, type: "button", disabled: isQueryEmpty, onClick: this.onOpenSaveModal, title: "Add query to saved history", className: "slds-button slds-button_neutral"}, "Save Query")
+                    h("button", {tabIndex: 2, type: "button", disabled: isQueryEmpty, onClick: this.saveFlow.open, title: "Add query to saved history", className: "slds-button slds-button_neutral"}, "Save Query")
                   ),
                   h("li", {className: "slds-button-group-item"},
                     isOptionEnabled("export-query", this.state.hideButtonsOption) ? h("button", {tabIndex: 3, onClick: this.onCopyQuery, title: "Copy query url", className: "slds-button slds-button_neutral copy-id"}, "Export Query") : null

@@ -284,4 +284,50 @@ test.describe("REST Explore", () => {
     await expect(methodSelect).toHaveValue("GET");
     await expect(endpointInput).toHaveValue(`/services/data/v${apiVersion}/limits`);
   });
+
+  test("Request History Only Records Successful Requests", async ({page, extensionId}) => {
+    const readHistory = () => page.evaluate(() => JSON.parse(localStorage.getItem("restQueryHistory") || "[]"));
+    const failing = `/services/data/v${apiVersion}/history-failure-test`;
+    const working = `/services/data/v${apiVersion}/history-success-test`;
+    await page.route(`**${failing}`, route => route.fulfill({
+      status: 400,
+      contentType: "application/json",
+      headers: {"access-control-allow-origin": "*"},
+      body: JSON.stringify([{message: "bad request", errorCode: "BAD_REQUEST"}])
+    }));
+    await page.route(`**${working}`, route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: {"access-control-allow-origin": "*"},
+      body: JSON.stringify({ok: true})
+    }));
+    await page.goto(`chrome-extension://${extensionId}/rest-explore.html?host=${mockHost}`);
+    await page.waitForSelector("select.slds-select", {timeout: 1000});
+    const endpointInput = page.locator('input[placeholder*="/services/data/v"]');
+
+    await endpointInput.fill(failing);
+    await page.click('button:has-text("Send")');
+    await expect(page.getByRole("button", {name: "Send"})).toBeEnabled();
+    expect(await readHistory()).toHaveLength(0);
+
+    await endpointInput.fill(working);
+    await page.click('button:has-text("Send")');
+    await expect(page.locator("code.language-json")).toContainText('"ok": true');
+    const history = await readHistory();
+    expect(history).toHaveLength(1);
+    expect(history[0].endpoint).toBe(working);
+  });
+
+  test("Request Source Scope Is Remembered", async ({page, extensionId}) => {
+    await page.goto(`chrome-extension://${extensionId}/rest-explore.html?host=${mockHost}`);
+    await page.waitForSelector("select.slds-select", {timeout: 1000});
+    await expect(page.getByRole("combobox", {name: "Search all"})).toBeVisible();
+
+    await page.locator('label[for="sfir-query-source-templates"]').click();
+    await expect(page.getByRole("combobox", {name: "Search templates"})).toBeVisible();
+
+    await page.reload();
+    await page.waitForSelector("select.slds-select", {timeout: 1000});
+    await expect(page.getByRole("combobox", {name: "Search templates"})).toBeVisible();
+  });
 });

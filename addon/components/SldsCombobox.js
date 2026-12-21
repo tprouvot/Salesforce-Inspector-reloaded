@@ -23,6 +23,7 @@ export class SldsCombobox extends React.Component {
     this.handleDocumentClick = this.handleDocumentClick.bind(this);
     this.handleWindowMouseUp = this.handleWindowMouseUp.bind(this);
     this.containerRef = null;
+    this.outsideClickTimer = null;
     this.isResizing = false;
     this.resizeStartHeight = 0;
   }
@@ -35,7 +36,7 @@ export class SldsCombobox extends React.Component {
   }
 
   componentWillUnmount() {
-    document.removeEventListener("mousedown", this.handleDocumentClick);
+    this.stopListeningForOutsideClick();
     window.removeEventListener("mouseup", this.handleWindowMouseUp);
   }
 
@@ -43,7 +44,7 @@ export class SldsCombobox extends React.Component {
     if (this.props.isOpen && !prevProps.isOpen) {
       this.listenForOutsideClick();
     } else if (!this.props.isOpen && prevProps.isOpen) {
-      document.removeEventListener("mousedown", this.handleDocumentClick);
+      this.stopListeningForOutsideClick();
     }
     const shouldResetBatch = (this.props.isOpen && !prevProps.isOpen)
       || this.props.value !== prevProps.value
@@ -66,7 +67,19 @@ export class SldsCombobox extends React.Component {
   // so by the time the click fires the pointer can sit outside it even though the
   // interaction started inside. Deferred so the press that opened it is not counted.
   listenForOutsideClick() {
-    setTimeout(() => document.addEventListener("mousedown", this.handleDocumentClick), 0);
+    clearTimeout(this.outsideClickTimer);
+    this.outsideClickTimer = setTimeout(() => {
+      this.outsideClickTimer = null;
+      document.addEventListener("mousedown", this.handleDocumentClick);
+    }, 0);
+  }
+
+  // Also cancels a pending registration, otherwise closing or unmounting before the
+  // timer fires would leave the listener attached for good.
+  stopListeningForOutsideClick() {
+    clearTimeout(this.outsideClickTimer);
+    this.outsideClickTimer = null;
+    document.removeEventListener("mousedown", this.handleDocumentClick);
   }
 
   // Keep the dropdown left-aligned to the search input, only flipping right on tiny
@@ -89,7 +102,12 @@ export class SldsCombobox extends React.Component {
       box.style.maxHeight = "";
       const boxTop = box.getBoundingClientRect().top;
       const availableHeight = Math.max(0, document.documentElement.clientHeight - boxTop);
-      const storedHeight = Number.parseFloat(localStorage.getItem("sfirComboboxHeight_" + this.props.id));
+      let storedHeight = Number.NaN;
+      try {
+        storedHeight = Number.parseFloat(localStorage.getItem("sfirComboboxHeight_" + this.props.id));
+      } catch {
+        // Storage can be unavailable (blocked or quota); fall back to the default height.
+      }
       if (Number.isFinite(storedHeight) && storedHeight > 0) {
         box.style.maxHeight = Math.min(storedHeight, availableHeight) + "px";
       } else if (box.getBoundingClientRect().bottom > document.documentElement.clientHeight) {
@@ -108,7 +126,11 @@ export class SldsCombobox extends React.Component {
       const currentHeight = box.getBoundingClientRect().height;
       const heightChanged = Math.abs(currentHeight - this.resizeStartHeight) >= 1;
       if (heightChanged) {
-        localStorage.setItem("sfirComboboxHeight_" + this.props.id, currentHeight + "px");
+        try {
+          localStorage.setItem("sfirComboboxHeight_" + this.props.id, currentHeight + "px");
+        } catch {
+          // Persisting the height is best effort.
+        }
       }
     }
     this.isResizing = false;
@@ -298,12 +320,23 @@ export class QueryToolbar extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
-      sourceId: "all",
+      sourceId: this.storedSourceId(),
       searchValue: "",
       isOpen: false,
       activeIndex: -1
     };
     this.onSearchInput = this.onSearchInput.bind(this);
+  }
+
+  // The scope picked last time, when the page asked for it to be remembered (`storageKey`).
+  storedSourceId() {
+    let stored = null;
+    try {
+      stored = this.props.storageKey ? localStorage.getItem(this.props.storageKey) : null;
+    } catch {
+      // Storage can be unavailable; start on All.
+    }
+    return stored && this.props.sources.some(source => source.id === stored) ? stored : "all";
   }
 
   buildAllSource() {
@@ -343,13 +376,6 @@ export class QueryToolbar extends React.Component {
     return [this.buildAllSource(), ...this.props.sources];
   }
 
-  activeSource() {
-    if (this.state.sourceId === "all") {
-      return this.buildAllSource();
-    }
-    return this.props.sources.find(source => source.id === this.state.sourceId) || this.buildAllSource();
-  }
-
   openDropdown() {
     this.setState({isOpen: true, activeIndex: -1});
   }
@@ -359,6 +385,13 @@ export class QueryToolbar extends React.Component {
   }
 
   onSourceChange(sourceId) {
+    if (this.props.storageKey) {
+      try {
+        localStorage.setItem(this.props.storageKey, sourceId);
+      } catch {
+        // Remembering the scope is best effort.
+      }
+    }
     this.setState({sourceId, searchValue: "", isOpen: false, activeIndex: -1});
   }
 

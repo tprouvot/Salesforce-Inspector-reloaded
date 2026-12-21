@@ -303,6 +303,7 @@ test.describe("Options", () => {
         window.localStorage.setItem("insextSavedQueryHistory", JSON.stringify([
           {query: "Saved:SELECT Id FROM Contact", useToolingApi: false}
         ]));
+        window.localStorage.setItem("sfirComboboxHeight_query-search", "300px");
       });
 
       await initOptionsPage(page, extensionId, null, "Data Export");
@@ -323,6 +324,8 @@ test.describe("Options", () => {
       await expect(page.locator(".slds-notify_toast")).toContainText("Query history cleared successfully.");
       expect(await page.evaluate(() => window.localStorage.getItem("insextQueryHistory"))).toBeNull();
       expect(await page.evaluate(() => JSON.parse(window.localStorage.getItem("insextSavedQueryHistory")))).toHaveLength(1);
+      // The resized dropdown height is reset along with the list.
+      expect(await page.evaluate(() => window.localStorage.getItem("sfirComboboxHeight_query-search"))).toBeNull();
 
       page.once("dialog", dialog => dialog.accept());
       await clearSavedBtn.click();

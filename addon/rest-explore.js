@@ -3,8 +3,8 @@ import {sfConn, apiVersion} from "./inspector.js";
 /* global initButton */
 import {initScrollTable} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
-import {QueryToolbar, SaveQueryModal} from "./components/SldsCombobox.js";
-import Toast from "./components/Toast.js";
+import {QueryToolbar} from "./components/SldsCombobox.js";
+import {SaveQueryFlow, ToastController} from "./query-save-flow.js";
 import {renderRestItem, restDropdownEntries} from "./query-search-utils.js";
 import {UserInfoModel, createSpinForMethod, createChangeGuard, copyToClipboard, isOptionEnabled, StorageHistory, formatXml} from "./utils.js";
 
@@ -15,7 +15,7 @@ function sameRestRequest(a, b) {
 function createRestQueryHistory(storageKey, max) {
   const isSaved = storageKey === "restSavedQueryHistory";
   return new StorageHistory(storageKey, max, {
-    isValidEntry: (e) => typeof e === "object" && e !== null && typeof e.endpoint === "string" && e.endpoint.length > 0,
+    isValidNewEntry: (e) => typeof e === "object" && e !== null && typeof e.endpoint === "string" && e.endpoint.trim().length > 0,
     matchAdd: isSaved
       ? (e, ent) => sameRestRequest(e, ent) && (e.label || "") === (ent.label || "")
       : sameRestRequest,
@@ -44,8 +44,10 @@ class Model {
     this.exportedData = null;
     this.queryHistory = createRestQueryHistory("restQueryHistory", 100);
     this.savedHistory = createRestQueryHistory("restSavedQueryHistory", 50);
-    this.toast = null;
-    this.toastTimeout = null;
+    // The Options page can clear these lists while this page is open
+    this.queryHistory.watchExternalChanges(() => this.didUpdate());
+    this.savedHistory.watchExternalChanges(() => this.didUpdate());
+    this.toaster = new ToastController(() => this.didUpdate());
     this.startTime = null;
     this.totalTime = 0;
     this.autocompleteState = "";
@@ -120,22 +122,6 @@ class Model {
   setQueryName(value) {
     this.queryName = value;
   }
-  showToast(variant, title, message) {
-    clearTimeout(this.toastTimeout);
-    this.toast = {variant, title, message};
-    this.didUpdate();
-    this.toastTimeout = setTimeout(() => {
-      this.toast = null;
-      this.toastTimeout = null;
-      this.didUpdate();
-    }, 2000);
-  }
-  closeToast() {
-    clearTimeout(this.toastTimeout);
-    this.toastTimeout = null;
-    this.toast = null;
-    this.didUpdate();
-  }
   toggleHeadersEditor() {
     this.showHeadersEditor = !this.showHeadersEditor;
     if (this.showHeadersEditor && !this.request.headers) {
@@ -196,21 +182,11 @@ class Model {
       key: Date.now(),
       label: this.queryName || ""
     };
-    this.savedHistory.add(entry);
-    const wasSaved = this.savedHistory.list.some(
-      saved => sameRestRequest(saved, entry) && (saved.label || "") === entry.label
-    );
-    if (!wasSaved) {
+    if (!this.savedHistory.add(entry)) {
       return false;
     }
     this.queryName = "";
     return true;
-  }
-  deleteHistoryEntry(entry) {
-    this.queryHistory.remove(entry);
-  }
-  deleteSavedEntry(entry) {
-    this.savedHistory.remove(entry);
   }
   /**
    * Notify React that we changed something, so it will rerender the view.
@@ -240,9 +216,8 @@ class Model {
     // This enables dynamic format detection based on Content-Type header
     let responseType = this.request.endpoint.startsWith("/services/async/") ? "xml" : "";
     this.request.method = this.request.method.toUpperCase();
-    if (this.request.endpoint.trim()) {
-      this.queryHistory.add({...this.request, key: Date.now()});
-    }
+    // Snapshot what is sent, so edits made while the request is in flight do not end up in the history.
+    const sentRequest = {...this.request, key: Date.now()};
     const customHeaders = this.parseHeaders(this.request.headers);
     this.spinFor(sfConn.rest(this.request.endpoint, {method: this.request.method, api, responseType, body: this.request.body, bodyType: "raw", headers: customHeaders, progressHandler: this.autocompleteProgress, useCache: false}, true)
       .catch(err => {
@@ -263,8 +238,14 @@ class Model {
           this.totalTime = performance.now() - this.startTime;
         }
         if (!result) {
+          // Failed or aborted requests are not kept in the history.
           this.didUpdate();
           return;
+        }
+        // With rawResponse every HTTP status comes back as a result, so error statuses (and 0 for a network
+        // failure) are shown but, like failed requests, not kept in the history.
+        if (result.status >= 200 && result.status < 400) {
+          this.queryHistory.add(sentRequest);
         }
         this.parseResponse(result, "Success");
         this.canSendRequest = true;
@@ -409,9 +390,7 @@ class App extends React.Component {
       isSaveModalOpen: false
     };
     this.onSelectQueryMethod = this.onSelectQueryMethod.bind(this);
-    this.onOpenSaveModal = this.onOpenSaveModal.bind(this);
-    this.onConfirmSaveModal = this.onConfirmSaveModal.bind(this);
-    this.onCloseSaveModal = this.onCloseSaveModal.bind(this);
+    this.saveFlow = new SaveQueryFlow(this, {noun: "request", isEmpty: model => !model.request.endpoint?.trim()});
     this.onSend = this.onSend.bind(this);
     this.onCopyAsJson = this.onCopyAsJson.bind(this);
     this.onClearResponse = this.onClearResponse.bind(this);
@@ -454,40 +433,6 @@ class App extends React.Component {
     this.canSendRequest();
     model.didUpdate();
   }
-  onOpenSaveModal(e) {
-    e.preventDefault();
-    let {model} = this.props;
-    if (!model.request.endpoint?.trim()) {
-      return;
-    }
-    this.setState({isSaveModalOpen: true});
-  }
-  onConfirmSaveModal(label) {
-    let {model} = this.props;
-    model.setQueryName(label);
-    this.setState({isSaveModalOpen: false});
-    if (model.addToHistory()) {
-      model.showToast("success", "Saved", "Query saved successfully.");
-    } else {
-      model.didUpdate();
-    }
-  }
-  onCloseSaveModal() {
-    this.setState({isSaveModalOpen: false});
-  }
-  onDeleteHistoryEntry(entry) {
-    let {model} = this.props;
-    model.deleteHistoryEntry(entry);
-    model.didUpdate();
-  }
-  onDeleteSavedEntry(entry) {
-    if (!confirm("Are you sure you want to remove this saved query?")) {
-      return;
-    }
-    let {model} = this.props;
-    model.deleteSavedEntry(entry);
-    model.didUpdate();
-  }
   querySources() {
     let {model} = this.props;
     return [
@@ -498,7 +443,7 @@ class App extends React.Component {
         getResults: restDropdownEntries,
         renderEntry: (entry, searchValue) => renderRestItem({...entry, label: null}, searchValue),
         select: (entry) => this.applyRestEntry(entry),
-        remove: (entry) => this.onDeleteHistoryEntry(entry)
+        remove: this.saveFlow.deleteHistory
       },
       {
         id: "saved",
@@ -507,7 +452,7 @@ class App extends React.Component {
         getResults: restDropdownEntries,
         renderEntry: (entry, searchValue) => renderRestItem(entry, searchValue),
         select: (entry) => this.applyRestEntry(entry, {restoreLabel: true}),
-        remove: (entry) => this.onDeleteSavedEntry(entry)
+        remove: this.saveFlow.deleteSaved
       },
       {
         id: "templates",
@@ -632,18 +577,7 @@ class App extends React.Component {
         spinnerCount: model.spinnerCount,
         ...model.userInfoModel.getProps()
       }),
-      model.toast && h(Toast, {
-        variant: model.toast.variant,
-        title: model.toast.title,
-        message: model.toast.message,
-        onClose: () => model.closeToast()
-      }),
-      h(SaveQueryModal, {
-        isOpen: this.state.isSaveModalOpen,
-        defaultLabel: model.queryName,
-        onSave: this.onConfirmSaveModal,
-        onCancel: this.onCloseSaveModal
-      }),
+      this.saveFlow.render(),
       h(
         "div",
         {
@@ -655,6 +589,7 @@ class App extends React.Component {
             h("div", {className: "slds-card__header slds-grid slds-grid_vertical-align-center slds-wrap"},
               h("h3", {className: "slds-card__header-title slds-m-vertical_xx-small slds-m-right_small"}, "Request"),
               h(QueryToolbar, {
+                storageKey: "queryToolbarSourceRestExplorer",
                 sources: this.querySources()
               })
             ),
@@ -684,7 +619,7 @@ class App extends React.Component {
                       h("button", {className: "slds-button slds-button_neutral slds-button_small", onClick: this.onToggleHeadersEditor, title: model.showHeadersEditor ? "Hide Headers" : "Show Headers"}, "Headers")
                     ),
                     h("div", {className: "slds-col"},
-                      h("button", {type: "button", className: "slds-button slds-button_neutral slds-button_small", disabled: isEndpointEmpty, onClick: this.onOpenSaveModal, title: "Add query to saved history"}, "Save Query")
+                      h("button", {type: "button", className: "slds-button slds-button_neutral slds-button_small", disabled: isEndpointEmpty, onClick: this.saveFlow.open, title: "Add query to saved history"}, "Save Query")
                     ),
                     h("div", {className: "slds-col"},
                       h("button", {tabIndex: 1, disabled: !model.canSendRequest, onClick: this.onSend, title: "Ctrl+Enter / F5", className: "slds-button slds-button_brand slds-button_small"}, "Send")

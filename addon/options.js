@@ -19,6 +19,13 @@ function hasStoredEntries(storageKey) {
   }
 }
 
+// Resized dropdown heights are saved next to the history; clearing the lists resets them too.
+function clearComboboxHeights() {
+  Object.keys(localStorage)
+    .filter(key => key.startsWith("sfirComboboxHeight_"))
+    .forEach(key => localStorage.removeItem(key));
+}
+
 function clearStorageListAction({storageKey, label, title, confirmMessage, toastMessage}) {
   return {
     label,
@@ -30,6 +37,7 @@ function clearStorageListAction({storageKey, label, title, confirmMessage, toast
         return;
       }
       localStorage.removeItem(storageKey);
+      clearComboboxHeights();
       if (appRef) {
         appRef.setState({
           showToast: true,

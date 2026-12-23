@@ -79,6 +79,7 @@ nav:
       - Data Management:
           - Data Export: data-export.md
           - Data Import: data-import.md
+          - User Console: user-console.md
       - Debugging:
           - Debug Logs Viewer: logs-viewer.md
       - Metadata:

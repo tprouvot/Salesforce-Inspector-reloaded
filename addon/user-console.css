@@ -1,0 +1,361 @@
+/*
+ * User Console page.
+ */
+
+.uc-page {
+  /* room for the docked action bar */
+  padding-bottom: 4.5rem;
+}
+
+.uc-page [hidden] {
+  display: none !important;
+}
+
+.uc-tabs {
+  padding-inline: var(--slds-g-spacing-3, 0.75rem);
+  padding-top: var(--slds-g-spacing-3, 0.75rem);
+}
+
+.uc-stack > * + * {
+  margin-top: var(--slds-g-spacing-3, 0.75rem);
+}
+
+.uc-tab_no-footer > * + * {
+  margin-top: var(--slds-g-spacing-3, 0.75rem);
+}
+
+.uc-help {
+  font-size: var(--slds-g-font-scale-neg-1, 0.75rem);
+}
+
+.uc-break {
+  overflow-wrap: anywhere;
+}
+
+.uc-narrow {
+  max-width: 24rem;
+}
+
+.uc-spinner-box {
+  min-height: 4rem;
+}
+
+.uc-empty {
+  color: var(--slds-g-color-on-surface-2, inherit);
+}
+
+.uc-card-actions {
+  margin-left: var(--slds-g-spacing-3, 0.75rem);
+}
+
+/* Pills under each lookup */
+.uc-pills {
+  flex-wrap: wrap;
+  gap: var(--slds-g-spacing-1, 0.25rem);
+  margin-top: var(--slds-g-spacing-2, 0.5rem);
+}
+
+.uc-single-pill {
+  min-height: 2rem;
+  align-items: center;
+}
+
+/* Sections inside cards */
+.uc-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--slds-g-spacing-2, 0.5rem);
+}
+
+.uc-section-title .slds-section__title-action {
+  flex: 1;
+  min-width: 0;
+}
+
+.uc-section-content {
+  padding-inline: var(--slds-g-spacing-2, 0.5rem);
+}
+
+.uc-section-toggle .slds-form-element__label {
+  padding-right: 0;
+}
+
+.uc-field-list {
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.uc-field-list .slds-item_label {
+  width: 45%;
+}
+
+.uc-field-list .slds-item_detail {
+  width: 55%;
+}
+
+.uc-muted {
+  opacity: 0.5;
+}
+
+.uc-suffix {
+  width: 10rem;
+}
+
+.uc-paste {
+  font-family: Consolas, Menlo, Monaco, "Courier New", monospace;
+  font-size: var(--slds-g-font-scale-neg-1, 0.75rem);
+}
+
+/* Tables */
+.uc-table-scroll {
+  overflow-x: auto;
+}
+
+.uc-results-scroll {
+  max-height: 55vh;
+  overflow: auto;
+}
+
+.uc-col-num {
+  width: 2.5rem;
+}
+
+.uc-col-alias {
+  width: 7rem;
+}
+
+.uc-col-status {
+  width: 9rem;
+  white-space: nowrap;
+}
+
+.uc-col-action,
+.uc-col-check {
+  width: 3rem;
+  text-align: right;
+}
+
+.uc-col-check {
+  text-align: left;
+}
+
+.uc-w-user {
+  width: 22%;
+}
+
+.uc-w-action {
+  width: 9rem;
+}
+
+.uc-w-status {
+  width: 8rem;
+}
+
+/* Editable new-user grid: compact inputs that fill the cell */
+.uc-edit-table td {
+  padding-block: var(--slds-g-spacing-1, 0.25rem);
+}
+
+.uc-cell-input {
+  min-width: 8rem;
+}
+
+.uc-col-alias .uc-cell-input {
+  min-width: 5rem;
+}
+
+.uc-computed {
+  display: block;
+  min-width: 10rem;
+  padding-inline: var(--slds-g-spacing-2, 0.5rem);
+}
+
+.uc-row-error > td {
+  border-top-color: var(--slds-g-color-error-1, #ea001e);
+}
+
+.uc-row-error-detail > td {
+  border-top: none;
+  padding-top: 0;
+  font-size: var(--slds-g-font-scale-neg-1, 0.75rem);
+}
+
+/* Compare matrix: sticky header row and first column */
+.uc-matrix-scroll {
+  max-height: 65vh;
+  overflow: auto;
+  border: var(--slds-g-sizing-border-1, 1px) solid var(--slds-g-color-border-1, #e5e5e5);
+  border-radius: var(--slds-g-radius-border-2, 0.25rem);
+}
+
+.uc-matrix {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.uc-matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--slds-g-color-surface-container-2, #f3f3f3);
+}
+
+.uc-matrix .uc-matrix-label {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 16rem;
+  max-width: 22rem;
+  background: var(--slds-g-color-surface-container-1, #fff);
+}
+
+.uc-matrix thead .uc-matrix-label {
+  z-index: 3;
+  background: var(--slds-g-color-surface-container-2, #f3f3f3);
+}
+
+.uc-matrix-user {
+  min-width: 9rem;
+  max-width: 14rem;
+  vertical-align: bottom;
+}
+
+.uc-matrix-cell {
+  text-align: center;
+  max-width: 14rem;
+}
+
+.uc-mono {
+  font-family: Consolas, Menlo, Monaco, "Courier New", monospace;
+  letter-spacing: 0.05em;
+}
+
+/* Cells that differ from the baseline (first user column) */
+.uc-diff {
+  background: var(--slds-g-color-warning-container-1, #fef1ee);
+}
+
+.uc-baseline {
+  box-shadow: inset 0 -2px 0 var(--slds-g-color-accent-2, #0176d3);
+}
+
+.uc-group-row th {
+  position: sticky;
+  left: 0;
+  background: var(--slds-g-color-surface-container-2, #f3f3f3);
+  font-weight: var(--slds-g-font-weight-bold, 700);
+  font-size: var(--slds-g-font-scale-neg-1, 0.75rem);
+}
+
+.uc-link-button {
+  padding: 0;
+  min-height: auto;
+  line-height: inherit;
+  color: var(--slds-g-color-accent-2, #0176d3);
+}
+
+/* Action bar: right-aligned, above page content */
+.uc-action-bar {
+  justify-content: flex-end;
+  align-items: center;
+  z-index: 50;
+}
+
+/* Extra User field columns in the new-user grid */
+.uc-col-extra {
+  min-width: 10rem;
+}
+
+/* Pills: SLDS sets a line height of 1 on pills and hides overflow on the label for the ellipsis,
+   which cuts off descenders (g, y, p). Give the label room. */
+.uc-page .slds-pill__label {
+  line-height: var(--slds-g-font-lineheight-3, 1.375);
+}
+
+/* Buttons with an icon: keep icon and text on one line, centered, with SLDS spacing only. */
+.uc-btn-label {
+  display: inline-flex;
+  align-items: center;
+}
+
+.uc-btn-label .slds-button__icon {
+  flex-shrink: 0;
+}
+
+/* Status column text for rows that haven't run yet */
+.uc-status-text {
+  font-size: var(--slds-g-font-scale-neg-1, 0.75rem);
+  color: var(--slds-g-color-on-surface-1, #5c5c5c);
+}
+
+/* Create, Clone, Assign, Remove: keep the user list in view while scrolling the long left column.
+   Only on wide screens, where the columns sit side by side. The column itself doesn't scroll
+   (that would clip the search dropdown); its table does, sized to the window. */
+@media (min-width: 64em) {
+  .uc-sticky-col {
+    position: sticky;
+    top: 4rem;
+    align-self: flex-start;
+  }
+
+  .uc-sticky-col .uc-table-scroll {
+    max-height: max(16rem, calc(100vh - 22rem));
+    overflow: auto;
+  }
+
+  .uc-sticky-col .uc-table-scroll thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--slds-g-color-surface-container-2, #f3f3f3);
+  }
+}
+
+/* Collapsible cards: the title is the toggle; the chevron points right when collapsed. */
+.uc-card-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--slds-g-spacing-2, 0.5rem);
+  max-width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.uc-card-chevron {
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.uc-collapsed .uc-card-chevron {
+  transform: rotate(-90deg);
+}
+
+.uc-card-icon {
+  flex-shrink: 0;
+}
+
+.uc-card-summary {
+  margin-top: var(--slds-g-spacing-1, 0.25rem);
+  padding-left: calc(0.875rem + var(--slds-g-spacing-2, 0.5rem));
+  font-size: var(--slds-g-font-scale-neg-1, 0.75rem);
+  color: var(--slds-g-color-on-surface-1, #5c5c5c);
+}
+
+.uc-collapsed .slds-card__header {
+  padding-bottom: var(--slds-g-spacing-3, 0.75rem);
+}
+
+/* Settings panel toggle and the summary bar shown when it's hidden */
+.uc-panel-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.uc-panel-toggle {
+  color: var(--slds-g-color-accent-2, #0176d3);
+}
+
+.uc-panel-summary {
+  margin-bottom: var(--slds-g-spacing-3, 0.75rem);
+}

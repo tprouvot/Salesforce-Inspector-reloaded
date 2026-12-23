@@ -289,6 +289,7 @@ class App extends React.PureComponent {
       v: ["click", "logsViewerBtn"],
       b: ["click", "apiStatisticsBtn"],
       c: ["click", "dependenciesExplorerBtn"],
+      q: ["click", "userConsoleBtn"],
       o: ["tab", "objectTab"],
       u: ["tab", "userTab"],
       s: ["tab", "shortcutTab"],
@@ -708,6 +709,26 @@ class App extends React.PureComponent {
               },
               h("strong", {}, "Management")
             ),
+            isOptionEnabled("user-console", hideButtonsOption)
+              ? h(
+                "div",
+                {
+                  className:
+                    "slds-col slds-size_1-of-1 slds-p-horizontal_xx-small slds-m-bottom_xx-small",
+                },
+                h(
+                  "a",
+                  {
+                    ref: "userConsoleBtn",
+                    href: "user-console.html?" + hostArg,
+                    target: linkTarget,
+                    title: "Create, clone, compare and manage access for users",
+                    className: "page-button slds-button slds-button_neutral",
+                  },
+                  h("span", {}, "User Console (", h("u", {}, "q"), ")")
+                )
+              )
+              : null,
             isOptionEnabled("generate-token", hideButtonsOption)
               ? h(
                 "div",
@@ -3561,6 +3582,15 @@ class UserDetails extends React.PureComponent {
     return "inspect.html?" + args;
   }
 
+  getUserConsoleLink(tab, userId) {
+    let {sfHost} = this.props;
+    let args = new URLSearchParams();
+    args.set("host", sfHost);
+    args.set("tab", tab);
+    args.set(tab === "clone" ? "userId" : "userIds", userId);
+    return "user-console.html?" + args;
+  }
+
   getUserSummaryLink(userId) {
     let {sfHost} = this.props;
     return (
@@ -3931,6 +3961,46 @@ class UserDetails extends React.PureComponent {
           )
           : null
       ),
+      isOptionEnabled("user-console", hideButtonsOption)
+        ? h(
+          "div",
+          {
+            className:
+              "slds-button-group slds-m-top_x-small justify-center small-font",
+            role: "group",
+          },
+          h(
+            "a",
+            {
+              href: this.getUserConsoleLink("clone", user.Id),
+              target: linkTarget,
+              className: "slds-button slds-button_neutral",
+              title: "Create new users with the same access as this user",
+            },
+            "Clone"
+          ),
+          h(
+            "a",
+            {
+              href: this.getUserConsoleLink("compare", user.Id),
+              target: linkTarget,
+              className: "slds-button slds-button_neutral",
+              title: "Compare this user's access with other users",
+            },
+            "Compare"
+          ),
+          h(
+            "a",
+            {
+              href: this.getUserConsoleLink("assign", user.Id),
+              target: linkTarget,
+              className: "slds-button slds-button_neutral",
+              title: "Add permission sets, groups, queues or licenses to this user",
+            },
+            "Add access"
+          )
+        )
+        : null,
       //TODO check for using icons instead of text https://www.lightningdesignsystem.com/components/button-groups/#Button-Icon-Group
       user.UserLogins?.records?.[0]?.IsFrozen
         ? h("div", {className: "user-buttons center small-font slds-m-top_x-small"},

@@ -61,6 +61,7 @@ We all know and love Salesforce Inspector: As the great Søren Krabbe did not ma
 - **[Field Manager](https://tprouvot.github.io/Salesforce-Inspector-reloaded/field-manager/)**: Create and edit fields for standard objects, custom objects, platform events, and custom metadata types with bulk import support
 - **[Flow Scanner](https://tprouvot.github.io/Salesforce-Inspector-reloaded/flow-scanner/)**: Analyze Salesforce Flows for best practices, errors, and potential issues with comprehensive rule checking
 - **[Object Scanner](https://tprouvot.github.io/Salesforce-Inspector-reloaded/object-scanner/)**: Load and export a customizable data model, search objects and fields (`Account.Name`), and optionally run hygiene analysis
+- **[User Console](https://tprouvot.github.io/Salesforce-Inspector-reloaded/user-console/)**: Create users in bulk, clone users with their access, assign or remove access, compare users, and find who has a permission
 - **[Debug Logs Viewer](https://tprouvot.github.io/Salesforce-Inspector-reloaded/logs-viewer/)**: View, filter, analyze, and manage Salesforce debug logs with Agentforce-powered analysis and grep-like filtering
 - **[Event Monitor](https://tprouvot.github.io/Salesforce-Inspector-reloaded/event-monitor/)**: Subscribe to and display Salesforce Platform Events in real-time, including Change Events and custom channels
 - **[Metadata Retrieve](https://tprouvot.github.io/Salesforce-Inspector-reloaded/download-metadata/)**: Retrieve and deploy metadata from Salesforce with package.xml generation and deployment options

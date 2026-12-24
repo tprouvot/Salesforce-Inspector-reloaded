@@ -20,7 +20,7 @@ Opens from **User Console (q)** in the popup's Management section, from the `q` 
 
 | Tab | What it does |
 |---|---|
-| **Create** | Bulk-create users from an editable grid or a spreadsheet paste, with profile, role, locale, extra fields and an access bundle. |
+| **Create** | Bulk-create users from an editable grid or a spreadsheet paste, with profile, role, locale, additional User-field columns and an access bundle. |
 | **Clone** | Load a source user's profile, role, locale, access and user settings, edit anything, then create many users from it. |
 | **Assign** | Add access to existing users; already-assigned items are skipped. Optional bulk password reset. |
 | **Remove** | Remove specific access or everything of a kind, freeze and deactivate users. Every job can be undone. |
@@ -34,7 +34,7 @@ Access covered: permission sets, permission set groups, permission set licenses,
 - **Review before anything runs:** license seats (re-read at every review), username and nickname uniqueness, required and invalid field values, user license compatibility of permission sets, missing permissions, inactive users, outdated permission set groups. The confirm button stays disabled until every error is resolved.
 - **Automatic permission set licenses:** licenses required by selected permission sets, including those inside permission set groups, are added and assigned first.
 - **Complete clones:** the User fields to copy come from describe rather than a fixed list. They're grouped, listed with their values, and each group can be unticked. Personal and unique fields are never copied.
-- **Required fields:** User fields marked required (for example a custom Business Unit) become columns, with a value for all users or one per row. Any other field can be added. When a validation rule rejects a field that couldn't be detected, the results offer to add it as a column.
+- **User-field columns:** **Add column** above the user grid adds any createable User field. The same dialog manages each column's default value for all users, per-row overrides and removal. Required fields (for example a custom Business Unit) are added automatically and cannot be removed. When a validation rule rejects a field that couldn't be detected, the results offer to add it as a column.
 - **Quick data entry:**
   - First name, last name, alias and nickname fill in from the email as visible, editable values.
   - Time zone, locale, language and *Receive approval request emails* default as in Setup.
@@ -161,7 +161,7 @@ All of these ran against the final single `user-console.js`, with React 16+ APIs
 - **35 render tests** of every tab and modal state.
 - **31 interaction tests:**
   - Names, alias and nickname following the email until typed.
-  - Extra field defaults, per-row values, adding, removing and pasting columns.
+  - User-field column defaults, per-row values, adding, removing and pasting columns.
   - Offering to add fields Salesforce asked for.
   - The approval email dropdown.
   - Collapsible cards and the settings panel.
@@ -172,7 +172,7 @@ All of these ran against the final single `user-console.js`, with React 16+ APIs
 - [ ] **Create:** paste 3 users with a header row including `Title`. Check the username suffix, the automatic alias and nickname, and the org default locale. Create with the notify box ticked; welcome emails arrive.
 - [ ] **Create:** untick the notify box, create, then use **Send password reset emails** in the results.
 - [ ] **Create:** trigger review errors: missing last name, duplicate username, too few license seats, a permission set needing a different user license, a typed nickname that exists.
-- [ ] **Required fields:** with a required custom User field, it appears under Extra fields and as a column. Review blocks rows without a value. Set a value for all users and override one row.
+- [ ] **Required fields:** with a required custom User field, it appears in **Add column** and as a column. Review blocks rows without a value. Set a default value for all users and override one row.
 - [ ] **Validation rule:** create a user without a field a validation rule requires. The results offer to add it as a column.
 - [ ] **Clone:** clone a user with permission set groups and a permission set that needs a permission set license. The license is added automatically, and the listed settings are copied. The approval email choice matches the source.
 - [ ] **Retry:** run a job that partly fails, fix the problem, run again. Only missing steps run.

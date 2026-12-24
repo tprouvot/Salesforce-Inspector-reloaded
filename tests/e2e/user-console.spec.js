@@ -443,7 +443,7 @@ test.describe("User Console", () => {
   test("Paste users from a spreadsheet", async ({page, extensionId}) => {
     await openUserConsole(page, extensionId);
 
-    await page.getByRole("button", {name: "Paste from spreadsheet"}).click();
+    await page.getByRole("button", {name: "Paste rows", exact: true}).click();
     const dialog = page.getByRole("dialog");
     await dialog.locator("textarea").fill("First Name\tLast Name\tEmail\tTitle\nGrace\tHopper\tgrace.hopper@example.com\tAdmiral\nAlan\tTuring\talan.turing@example.com\tScientist");
     await expect(dialog).toContainText("2 users found");

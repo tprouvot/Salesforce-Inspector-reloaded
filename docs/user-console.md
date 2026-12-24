@@ -64,8 +64,8 @@ To hide the button, go to the extension's **Options**, then **Show buttons**, an
    - Time zone, locale and language start with your org's defaults; change them if needed.
    - **Receive approval request emails** starts with *Only if I am an approver*, as in Setup.
 3. In **Access**, add the permission sets, groups, queues and licenses the users need, or load a template. See [Choose access](#choose-access).
-4. If your org requires extra fields on users, such as a Business Unit, they appear under **Extra fields**. See [Extra and required fields](#extra-and-required-fields).
-5. Fill in one row per user, or select **Paste from spreadsheet**.
+4. Select **Add column** above the users table to add User fields and set a default value for all users. Fields your org requires are added automatically. See [Additional and required columns](#additional-and-required-columns).
+5. Fill in one row per user, or select **Paste rows**.
 6. Leave **Generate new password and notify user immediately** ticked to have Salesforce email each user a link to set their password. Untick it to create the users without an email.
 7. Select **Review**, check the summary, then **Create**.
 
@@ -80,7 +80,7 @@ To hide the button, go to the extension's **Options**, then **Show buttons**, an
 | Alias | Yes | Fills in from the name (first initial and last name, up to 8 characters). Type to change it; clear it to go back to the automatic value. |
 | Nickname | Yes | Fills in from the email. Type to change it. |
 | Federation ID | No | For single sign-on. |
-| Extra fields | Depends | One column per extra field. An empty cell uses the value for all users. |
+| Additional fields | Depends | One column per added or required User field. A row can override that column's default value. |
 | Status | | **Not created**, **Created** (with a link to the user), **Error**, or **Empty** for a blank row. |
 
 Names, alias and nickname keep following the email while you edit it. As soon as you type in one of them yourself, your value is kept.
@@ -97,23 +97,24 @@ If an automatic nickname is already taken, review adds a number and shows the fi
 
 If a nickname you typed is taken, used twice in the list, or longer than 40 characters, review shows an error instead of changing it.
 
-### Extra and required fields
+### Additional and required columns
 
-**Required fields are added for you.** Fields your org marks as *Required* in their field definition appear under **Extra fields** with a *Required* badge, and as columns in the table.
+**Required fields are added for you.** Fields your org marks as *Required* in their field definition appear in the **Add column** dialog with a *Required* badge, and as columns in the table.
 
 **How values work:**
-- **Value for all users:** each extra field has one, which every row uses unless its own cell is filled.
-- **Add a field:** add any other User field as a column, for example Department.
+- **Add column:** add any other User field as a column, for example Department.
+- **Default value:** set an optional value for all users beneath each selected column in the dialog. Enter a value in an individual row only when it should be different.
+- **Remove:** remove optional columns from the dialog. Required columns cannot be removed.
 - **Inputs:** they match the field type. Picklists and checkboxes are lists, dates have a date picker, and lookups take a record Id.
-- **Clone:** the value for all users starts with the source user's value.
+- **Clone:** a column's default starts with the source user's value.
 
 **Fields required by a validation rule can't be detected in advance.** If creating fails because of one, the results show **Salesforce requires fields that aren't in the table** with **Add as column**. Fill it in and review again.
 
 ### Paste from a spreadsheet
 
-Select **Paste from spreadsheet** and paste rows copied from Excel or Google Sheets.
+Select **Paste rows** and paste rows copied from Excel or Google Sheets.
 
-- **With a header row:** columns can be in any order. Common names like *First Name*, *Surname* or *Email Address* are recognized, and so is any User field API name, such as `Title` or `Department`. Those extra fields become columns.
+- **With a header row:** columns can be in any order. Common names like *First Name*, *Surname* or *Email Address* are recognized, and so is any User field API name, such as `Title` or `Department`. Those fields are added as columns.
 - **Without a header row:** the order is first name, last name, email, username, alias, federation ID.
 - **Formats:** tab-separated (what spreadsheets copy), comma-separated or semicolon-separated.
 - **Ignored columns:** columns that aren't recognized are listed and left out.
@@ -314,7 +315,7 @@ Every job shows a review first. You can't confirm it until every error is resolv
 - **Row problems:** a missing last name, an invalid email, a username that isn't shaped like an email, an alias over 8 characters
 - **Duplicates:** the same username on more than one row, or a username already in the org
 - **Nicknames:** a typed nickname that's taken, duplicated or too long
-- **Extra fields:** a required field with no value, or a value that doesn't fit the field (an invalid picklist value, a non-number, or a lookup that isn't a record Id)
+- **User-field columns:** a required field with no value, or a value that doesn't fit the field (an invalid picklist value, a non-number, or a lookup that isn't a record Id)
 - **Seats:** not enough user licenses, permission set license seats or package license seats (counts are re-read every time)
 - **License mismatch:** a permission set that needs a different user license than the profile
 - **Your permissions:** missing the Manage Users permission when creating users

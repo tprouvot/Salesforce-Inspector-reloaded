@@ -6,57 +6,16 @@ import ConfirmModal from "./components/ConfirmModal.js";
 import Toast from "./components/Toast.js";
 import {UserInfoModel, applyProductionStyling, isProductionOrg, downloadCsvFile} from "./utils.js";
 
-/*
- * User Console
- *
- * Create, clone, assign, remove, compare and look up user access in bulk.
- *
- * A user's access is a "snapshot": User fields plus assignments in six categories
- * (permission sets, permission set groups, permission set licenses, public groups, queues,
- * managed package licenses). Every tab is a view or an action on snapshots.
- * Writes are idempotent: existing assignments are queried and skipped, so running a job
- * again only does what's still missing.
- *
- * Sections:
- *   1. Salesforce data and writes (queries, validation, jobs, undo, templates)
- *   2. Shared components (SLDS building blocks, lookups, access picker, results)
- *   3. Tabs (Create and Clone, Assign, Remove, Compare, Who has access)
- *   4. App shell and start-up
- *
- * React 15: no createRef, Fragments, hooks or context. Read event values before calling
- * setState with an updater, because React 15 recycles events once the handler returns.
- */
-
 const h = React.createElement;
-
-
-// ===========================================================================
-// 1. Salesforce data and writes
-// ===========================================================================
-
-/*
- * User Console engine.
- * Everything that talks to Salesforce lives here, so the UI files only deal with state and rendering.
- *
- * Core idea: a user's access is a "snapshot" (User fields + assignments per category).
- * Create, Clone, Assign, Remove, Compare and Lookup are all views or actions on snapshots.
- * Writes are idempotent: before inserting, existing assignments are queried and skipped,
- * so running the same job twice only does what is still missing ("retry failed" for free).
- */
 
 const api = () => `/services/data/v${apiVersion}`;
 
-/** "1 user", "2 users". */
 function plural(n, word, pluralWord) {
   return `${n} ${n === 1 ? word : (pluralWord || word + "s")}`;
 }
 
-const CHUNK_IDS = 200; // ids per IN clause
+const CHUNK_IDS = 200;
 const CHUNK_DML = 200; // sObject Collections limit
-
-// ---------------------------------------------------------------------------
-// Categories of access
-// ---------------------------------------------------------------------------
 
 const CATEGORIES = {
   ps: {
@@ -105,10 +64,6 @@ function bundleSize(bundle) {
   return CATEGORY_ORDER.reduce((n, c) => n + (bundle[c]?.length || 0), 0);
 }
 
-// ---------------------------------------------------------------------------
-// Query helpers
-// ---------------------------------------------------------------------------
-
 function soqlString(value) {
   return "'" + String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'";
 }
@@ -132,7 +87,6 @@ async function queryAll(soql, {tooling = false} = {}) {
   return records;
 }
 
-/** Runs build(inList) for chunks of values and concatenates the records. */
 async function queryIn(values, build, size = CHUNK_IDS) {
   const unique = [...new Set(values.filter(Boolean))];
   const records = [];
@@ -166,10 +120,6 @@ function errorText(errors) {
     + (e.fields?.length ? ` (${e.fields.join(", ")})` : "")).join("; ") || "Unknown error";
 }
 
-// ---------------------------------------------------------------------------
-// Reference data (loaded once per page)
-// ---------------------------------------------------------------------------
-
 function available(total, used) {
   if (total == null || total < 0) {
     return Infinity;
@@ -199,7 +149,6 @@ async function loadReferenceData(userInfoPromise) {
     }
   };
 
-  // Reuse the header's getUserInfo() call so the current User query doesn't wait for the rest of round 1.
   const currentUserPromise = (userInfoPromise
     ? Promise.resolve(userInfoPromise).then(info => info?.userId || null)
     : sfConn.soap(sfConn.wsdl(apiVersion, "Partner"), "getUserInfo", {}).then(info => info?.userId || null)
@@ -329,7 +278,6 @@ async function loadReferenceData(userInfoPromise) {
   };
 }
 
-/** Lazily fetches PermissionSet/describe the first time system permissions are needed. */
 async function ensureSystemPermissionFields(ref) {
   if (ref.systemPermissionFields) {
     return ref.systemPermissionFields;
@@ -349,7 +297,6 @@ async function ensureSystemPermissionFields(ref) {
   return ref.systemPermissionFieldsPromise;
 }
 
-/** Re-reads license seat counts so validation doesn't rely on numbers from page load. */
 async function refreshLicenseCounts(ref) {
   const [userLicenses, psls, packages] = await Promise.all([
     queryAll("SELECT Id, TotalLicenses, UsedLicenses FROM UserLicense"),
@@ -382,10 +329,6 @@ async function refreshLicenseCounts(ref) {
 function itemLabel(ref, category, id) {
   return ref.items[category]?.get(id)?.label || id;
 }
-
-// ---------------------------------------------------------------------------
-// User fields: what gets copied when cloning
-// ---------------------------------------------------------------------------
 
 const LOCALE_FIELDS = ["TimeZoneSidKey", "LocaleSidKey", "LanguageLocaleKey", "EmailEncodingKey"];
 
@@ -432,7 +375,6 @@ function fieldGroupOf(name) {
   return "other";
 }
 
-/** Describes every User field a clone can copy. Driven by describe, so new preference fields are picked up automatically. */
 function copyableUserFields(ref) {
   return ref.userDescribe.fields
     .filter(f => f.createable && !f.unique && !f.externalId && !f.calculated && !NEVER_COPY.has(f.name)
@@ -461,7 +403,6 @@ function requiredUserFields(ref) {
     .map(f => f.name);
 }
 
-/** Every User field that can be added as a column in Create and Clone. */
 function extraFieldOptions(ref) {
   return (ref.userDescribe?.fields || [])
     .filter(settableField)
@@ -469,7 +410,6 @@ function extraFieldOptions(ref) {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** Turns text from an input or a paste into the type the field expects. */
 function coerceFieldValue(field, raw) {
   if (raw === null || raw === undefined) {
     return raw;
@@ -501,10 +441,6 @@ function picklistOptions(ref, fieldName) {
   const f = ref.fieldsByName.get(fieldName);
   return (f?.picklistValues || []).filter(v => v.active).map(v => ({value: v.value, label: v.label}));
 }
-
-// ---------------------------------------------------------------------------
-// Users and snapshots
-// ---------------------------------------------------------------------------
 
 const USER_BASE_FIELDS = [
   "Id", "Name", "FirstName", "LastName", "Username", "Email", "Alias", "IsActive", "UserType",
@@ -544,7 +480,6 @@ async function searchUsers(term, {includeInactive = true, limit = 25} = {}) {
   return records.map(userOption);
 }
 
-/** Looks up users from a pasted list of usernames, emails or Ids. */
 async function resolveUsers(lines) {
   const values = [...new Set(lines.map(l => l.trim()).filter(Boolean))];
   const ids = values.filter(v => /^005[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(v)).map(to18);
@@ -632,10 +567,6 @@ function bundleFromSnapshot(snapshot, ref) {
   }
   return bundle;
 }
-
-// ---------------------------------------------------------------------------
-// Effective permissions (Compare)
-// ---------------------------------------------------------------------------
 
 /**
  * Merges system and object permissions across the profile, permission sets and permission set groups
@@ -766,10 +697,6 @@ async function loadFieldPermissions(effective, sobjectType) {
   return result;
 }
 
-// ---------------------------------------------------------------------------
-// Lookup ("who has")
-// ---------------------------------------------------------------------------
-
 const LOOKUP_TYPES = [
   {key: "ps", label: "Permission set"},
   {key: "psg", label: "Permission set group"},
@@ -794,7 +721,6 @@ const OBJECT_ACCESS_LEVELS = [
 
 const LOOKUP_USER_FIELDS = "Id, Name, Username, Email, IsActive, Alias, Profile.Name, UserRole.Name, UserType, LastLoginDate";
 
-/** Map(userId -> Set(source labels)) for one item. */
 async function usersForItem({type, item, accessLevel, activeOnly}) {
   const result = new Map();
   const add = (userId, source) => {
@@ -887,10 +813,6 @@ async function loadSobjectNames() {
   return sobjectListCache;
 }
 
-// ---------------------------------------------------------------------------
-// Validation
-// ---------------------------------------------------------------------------
-
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function isValidEmail(value) {
@@ -916,7 +838,6 @@ function namesFromEmail(email) {
   return {FirstName: cap(m[1]), LastName: cap(m[2])};
 }
 
-/** Nickname suggestion: the part of the email before @, or the alias. Room is left for a number. */
 function suggestNickname(row) {
   const local = (row.Email || "").trim().split("@")[0];
   if (local) {
@@ -939,7 +860,6 @@ const APPROVAL_EMAIL_OPTIONS = [
   {value: "never", label: "Never"}
 ];
 
-/** Only offered when both fields exist and can be set in this org. */
 function approvalEmailsSupported(ref) {
   return Object.values(APPROVAL_EMAIL_FIELDS).every(n => ref.fieldsByName?.get(n)?.createable);
 }
@@ -1212,10 +1132,6 @@ async function validateProvisioning({rows = [], targets = [], bundle, profileId,
     incompatible
   };
 }
-
-// ---------------------------------------------------------------------------
-// Writes
-// ---------------------------------------------------------------------------
 
 async function collectionsWrite(method, sobject, records) {
   const results = [];
@@ -1496,7 +1412,6 @@ async function runRemoval({targets, plan, freeze, deactivate, onProgress = () =>
   return {log};
 }
 
-/** What a removal job changed that can be put back. */
 function restorableFromLog(log) {
   const ok = log.filter(e => e.status === "success");
   return {
@@ -1621,10 +1536,6 @@ function toCsv(header, rows) {
   return [header.map(esc).join(","), ...rows.map(r => r.map(esc).join(","))].join("\n");
 }
 
-// ---------------------------------------------------------------------------
-// Templates (saved access bundles, per org)
-// ---------------------------------------------------------------------------
-
 function templateKey(sfHost) {
   return sfHost + "_userConsoleTemplates";
 }
@@ -1650,10 +1561,6 @@ function deleteTemplate(sfHost, name) {
   localStorage.setItem(templateKey(sfHost), JSON.stringify(list));
   return list;
 }
-
-// ---------------------------------------------------------------------------
-// Spreadsheet paste
-// ---------------------------------------------------------------------------
 
 const HEADER_ALIASES = {
   firstname: "FirstName", first: "FirstName", givenname: "FirstName",
@@ -1728,11 +1635,6 @@ function parsePastedUsers(text, ref) {
   return {rows, columns: columns.filter(Boolean), unknown};
 }
 
-// ---------------------------------------------------------------------------
-// Org helpers
-// ---------------------------------------------------------------------------
-
-/** "acme--uat.sandbox.my.salesforce.com" -> "uat" */
 function sandboxName(sfHost) {
   const m = /--([a-z0-9]+)\./i.exec(sfHost || "");
   return m ? m[1].toLowerCase() : null;
@@ -1741,14 +1643,6 @@ function sandboxName(sfHost) {
 function userSetupLink(sfHost, userId) {
   return `https://${sfHost}/lightning/setup/ManageUsers/page?address=%2F${userId}%3Fnoredirect%3D1%26isUserEntityOverride%3D1`;
 }
-
-// ===========================================================================
-// 2. Shared components
-// ===========================================================================
-
-// ---------------------------------------------------------------------------
-// Small building blocks
-// ---------------------------------------------------------------------------
 
 function Icon({name, className = "slds-icon slds-icon_x-small slds-icon-text-default"}) {
   return h("svg", {className, "aria-hidden": "true"}, h("use", {xlinkHref: "symbols.svg#" + name}));
@@ -1988,10 +1882,6 @@ function ProgressBar({done, total, label}) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Lookup (SLDS combobox with local or async options)
-// ---------------------------------------------------------------------------
-
 const MAX_OPTIONS = 50;
 
 function matches(option, words) {
@@ -2189,7 +2079,6 @@ class Lookup extends React.Component {
   }
 }
 
-/** Lookup that holds one value and shows it as a pill. */
 function SingleLookup(props) {
   const {selected, onClear, label, required, id} = props;
   if (selected) {
@@ -2261,10 +2150,6 @@ class Section extends React.Component {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Access picker (bundle of permission sets, groups, queues, licenses)
-// ---------------------------------------------------------------------------
 
 class AccessPicker extends React.Component {
   constructor(props) {
@@ -2434,10 +2319,6 @@ class TemplateDeleteMenu extends React.Component {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Target users (search, paste, table)
-// ---------------------------------------------------------------------------
-
 class UserTargets extends React.Component {
   constructor(props) {
     super(props);
@@ -2465,7 +2346,7 @@ class UserTargets extends React.Component {
       title: users.length ? `${title} (${users.length})` : title,
       actions: h("div", {className: "slds-button-group-row"},
         actions || null,
-        h("div", {className: "slds-button-group-item"}, h(Button, {label: pasteOpen ? "Cancel paste" : "Paste list", icon: "upload", onClick: () => this.setState({pasteOpen: !pasteOpen}), disabled: full})),
+        h("div", {className: "slds-button-group-item"}, h(Button, {label: pasteOpen ? "Cancel paste" : "Paste list", icon: "paste", onClick: () => this.setState({pasteOpen: !pasteOpen}), disabled: full})),
         users.length ? h("div", {className: "slds-button-group-item"}, h(Button, {label: "Clear", onClick: onClear})) : null
       )
     },
@@ -2521,10 +2402,6 @@ class UserTargets extends React.Component {
     );
   }
 }
-
-// ---------------------------------------------------------------------------
-// Review list and job (progress + results) modal
-// ---------------------------------------------------------------------------
 
 function ValidationMessages({validation}) {
   if (!validation) {
@@ -2637,10 +2514,6 @@ function JobModal({job, sfHost, onClose, filePrefix, actions}) {
   );
 }
 
-// ===========================================================================
-// 3. Tabs
-// ===========================================================================
-
 const TABS = [
   {key: "create", label: "Create", title: "Create new users"},
   {key: "clone", label: "Clone", title: "Create users with the same access as an existing user"},
@@ -2652,7 +2525,6 @@ const TABS = [
 
 let rowSeq = 0;
 
-/** Fills Alias and Nickname from the name and email, unless you typed them. */
 function withAutoFields(row) {
   const next = {...row};
   if (next.aliasAuto) {
@@ -2687,14 +2559,9 @@ function uniqueById(users) {
   return [...map.values()];
 }
 
-/** Applies a prefill from another tab once per nonce. */
 function prefillChanged(prev, next) {
   return next && next.nonce && (!prev || prev.nonce !== next.nonce);
 }
-
-// ===========================================================================
-// Create / Clone
-// ===========================================================================
 
 class NewUsersTab extends React.Component {
   constructor(props) {
@@ -2721,6 +2588,7 @@ class NewUsersTab extends React.Component {
       job: null,
       pasteOpen: false,
       pasteText: "",
+      addColumnOpen: false,
       // Extra User fields shown as columns: required ones (e.g. a custom Business Unit) plus any you add.
       extraFields: ref ? requiredUserFields(ref).map(name => ({name, required: true})) : [],
       extraDefaults: {}
@@ -2997,7 +2865,7 @@ class NewUsersTab extends React.Component {
         + ". A validation rule probably makes them mandatory."),
       h(Button, {label: `Add ${asked.length > 1 ? "them" : "it"} as column${asked.length > 1 ? "s" : ""}`, variant: "brand", onClick: () => {
         this.addExtraFields(asked);
-        this.setState({job: null});
+        this.setState({job: null, addColumnOpen: true});
       }})) : null;
     const resets = this.renderResetOffer(job);
     return addFields || resets ? h("div", {}, addFields, resets) : null;
@@ -3141,58 +3009,6 @@ class NewUsersTab extends React.Component {
     );
   }
 
-  renderExtraFields() {
-    const {org: ref, tabKey} = this.props;
-    const {extraFields, extraDefaults} = this.state;
-    const have = new Set(extraFields.map(f => f.name));
-    const required = extraFields.filter(f => f.required).length;
-    const extraSummary = extraFields.length
-      ? extraFields.map(({name}) => `${this.fieldMeta(name)?.label || name}: ${extraDefaults[name] || "per row"}`).join(", ")
-      : "None";
-    return h(CollapsibleCard, {id: `uc-${tabKey}-extra`, title: extraFields.length ? `Extra fields (${extraFields.length})` : "Extra fields", icon: "add", summary: extraSummary},
-      h("p", {className: "slds-text-color_weak slds-m-bottom_small"},
-        required
-          ? `Your org requires ${plural(required, "field")} on every user. Each one is a column in the table.`
-          : "Add any other User field as a column, for example Department or a custom field."),
-      extraFields.map(({name, required: isRequired}) => {
-        const f = this.fieldMeta(name);
-        return h("div", {key: name, className: "slds-grid slds-grid_vertical-align-end slds-gutters_xx-small slds-m-bottom_x-small"},
-          h("div", {className: "slds-col"},
-            h("div", {className: "slds-form-element"},
-              h("label", {className: "slds-form-element__label", htmlFor: `uc-${tabKey}-default-${name}`},
-                isRequired ? h("abbr", {className: "slds-required", title: "required"}, "*") : null,
-                f?.label || name,
-                h("span", {className: "slds-text-color_weak"}, " (value for all users)")),
-              h("div", {className: "slds-form-element__control"},
-                h(FieldInput, {
-                  field: f, id: `uc-${tabKey}-default-${name}`, value: extraDefaults[name],
-                  onChange: v => this.setState(st => ({extraDefaults: {...st.extraDefaults, [name]: v}, validation: null}))
-                }))
-            )
-          ),
-          h("div", {className: "slds-col slds-no-flex"},
-            isRequired
-              ? h(Badge, {label: "Required", variant: "light"})
-              : h("button", {type: "button", className: "slds-button slds-button_icon slds-button_icon-border-filled", title: "Remove " + (f?.label || name), onClick: () => this.removeExtraField(name)},
-                h(Icon, {name: "close", className: "slds-button__icon"}),
-                h("span", {className: "slds-assistive-text"}, "Remove")))
-        );
-      }),
-      h(Lookup, {
-        id: `uc-${tabKey}-add-field`,
-        label: "Add a field",
-        placeholder: ref ? "Search User fields" : "Loading…",
-        disabled: !ref,
-        options: ref ? extraFieldOptions(ref) : [],
-        excludeIds: have,
-        keepOpen: false,
-        onSelect: o => this.addExtraFields([o.id])
-      }),
-      h("p", {className: "uc-help slds-text-color_weak slds-m-top_x-small"},
-        "Fields made mandatory by a validation rule can't be detected in advance. If creating fails on one, the results offer to add it here. Leave a cell empty to use the value for all users.")
-    );
-  }
-
   renderSettings() {
     const {sourceUser, groupsEnabled} = this.state;
     if (!sourceUser) {
@@ -3241,7 +3057,8 @@ class NewUsersTab extends React.Component {
       title: filled.length ? `New users (${filled.length})` : "New users",
       actions: h("div", {className: "slds-button-group-row"},
         h("div", {className: "slds-button-group-item"}, h(Button, {label: "Add row", icon: "add", onClick: () => this.setState(s => ({rows: [...s.rows, newRow()]}))})),
-        h("div", {className: "slds-button-group-item"}, h(Button, {label: "Paste from spreadsheet", icon: "upload", onClick: () => this.setState({pasteOpen: true})})),
+        h("div", {className: "slds-button-group-item"}, h(Button, {label: "Add column", icon: "add", onClick: () => this.setState({addColumnOpen: true})})),
+        h("div", {className: "slds-button-group-item"}, h(Button, {label: "Paste rows", icon: "paste", onClick: () => this.setState({pasteOpen: true})})),
         h("div", {className: "slds-button-group-item"}, h(Button, {label: "Clear", onClick: () => this.setState({rows: [newRow()], validation: null})}))
       )
     },
@@ -3348,6 +3165,64 @@ class NewUsersTab extends React.Component {
     );
   }
 
+  renderAddColumnModal() {
+    const {org: ref, tabKey} = this.props;
+    const {addColumnOpen, extraFields, extraDefaults} = this.state;
+    if (!addColumnOpen) {
+      return null;
+    }
+    const have = new Set(extraFields.map(f => f.name));
+    return h(ConfirmModal, {
+      isOpen: true,
+      title: "Add column",
+      modalSize: "small",
+      containerClassName: "uc-add-column-modal",
+      onCancel: () => this.setState({addColumnOpen: false}),
+      onConfirm: () => this.setState({addColumnOpen: false}),
+      confirmLabel: "Done"
+    },
+    h("p", {className: "slds-m-bottom_small slds-text-color_weak"},
+      "Add a User field as a column. Set a default for all users below, then override it in individual rows when needed."),
+    h(Lookup, {
+      id: `uc-${tabKey}-modal-add-field`,
+      label: "User field",
+      placeholder: ref ? "Search User fields" : "Loading…",
+      disabled: !ref,
+      options: ref ? extraFieldOptions(ref) : [],
+      excludeIds: have,
+      keepOpen: false,
+      onSelect: o => this.addExtraFields([o.id])
+    }),
+    extraFields.length ? h("div", {className: "slds-m-top_medium"},
+      h("div", {className: "slds-text-title_caps slds-m-bottom_x-small"}, "Columns in the table"),
+      extraFields.map(({name, required}) => {
+        const field = this.fieldMeta(name);
+        const label = field?.label || name;
+        return h("div", {key: name, className: "uc-column-setting"},
+          h("div", {className: "uc-column-setting__header"},
+            h("span", {title: name}, required ? h("abbr", {className: "slds-required", title: "required"}, "*") : null, label),
+            required
+              ? h(Badge, {label: "Required", variant: "light"})
+              : h("button", {type: "button", className: "slds-button slds-button_icon slds-button_icon-border-filled", title: "Remove " + label, onClick: () => this.removeExtraField(name)},
+                h(Icon, {name: "close", className: "slds-button__icon"}),
+                h("span", {className: "slds-assistive-text"}, "Remove"))
+          ),
+          h("div", {className: "slds-form-element"},
+            h("label", {className: "slds-form-element__label", htmlFor: `uc-${tabKey}-default-${name}`}, "Value for all users (optional)"),
+            h("div", {className: "slds-form-element__control"},
+              h(FieldInput, {
+                field, id: `uc-${tabKey}-default-${name}`, value: extraDefaults[name], label: `${label}: value for all users`,
+                onChange: v => this.setState(st => ({extraDefaults: {...st.extraDefaults, [name]: v}, validation: null}))
+              }))
+          )
+        );
+      })
+    ) : null,
+    h("p", {className: "uc-help slds-text-color_weak slds-m-top_small"},
+      "Fields made mandatory by a validation rule can't be detected in advance. If creating fails on one, the results let you add it here.")
+    );
+  }
+
   renderPasteModal() {
     const {org: ref} = this.props;
     const {pasteOpen, pasteText} = this.state;
@@ -3445,7 +3320,6 @@ class NewUsersTab extends React.Component {
             }),
             onNotify: this.props.notify
           }),
-          blocked ? null : this.renderExtraFields(),
           clone ? this.renderSettings() : null
         ),
         right: blocked
@@ -3458,6 +3332,7 @@ class NewUsersTab extends React.Component {
         disabled: !ref || validating || !filled.length,
         onClick: () => this.onReview()
       }),
+      this.renderAddColumnModal(),
       this.renderPasteModal(),
       this.renderReview(),
       h(JobModal, {job, sfHost, filePrefix: tabKey, actions: this.renderJobActions(job), onClose: () => this.setState({job: null})})
@@ -3479,7 +3354,7 @@ class SplitLayout extends React.Component {
     const {left, right, summary, canCollapse = true, idPrefix} = this.props;
     const collapsed = canCollapse && this.state.collapsed;
     if (collapsed) {
-      return h("div", {className: "slds-grid slds-wrap slds-gutters_small"},
+      return h("div", {className: "slds-grid slds-wrap slds-gutters_small uc-split-layout"},
         h("div", {className: "slds-col slds-size_1-of-1 uc-stack uc-sticky-col"},
           h("div", {className: "slds-box slds-box_x-small slds-theme_shade uc-panel-summary", id: idPrefix + "-summary"},
             h("div", {className: "slds-grid slds-grid_vertical-align-center slds-gutters_small"},
@@ -3493,7 +3368,7 @@ class SplitLayout extends React.Component {
         )
       );
     }
-    return h("div", {className: "slds-grid slds-wrap slds-gutters_small"},
+    return h("div", {className: "slds-grid slds-wrap slds-gutters_small uc-split-layout"},
       h("div", {className: "slds-col slds-size_1-of-1 slds-large-size_1-of-3 uc-stack"},
         canCollapse ? h("div", {className: "uc-panel-bar"},
           h("button", {
@@ -3520,10 +3395,6 @@ function ActionBar({text, buttonLabel, disabled, onClick, variant = "brand", sec
     h(Button, {label: buttonLabel, variant, disabled, onClick})
   );
 }
-
-// ===========================================================================
-// Assign
-// ===========================================================================
 
 class AssignTab extends React.Component {
   constructor(props) {
@@ -3665,10 +3536,6 @@ class AssignTab extends React.Component {
     );
   }
 }
-
-// ===========================================================================
-// Remove / offboard
-// ===========================================================================
 
 class RemoveTab extends React.Component {
   constructor(props) {
@@ -3923,10 +3790,6 @@ class RemoveTab extends React.Component {
     );
   }
 }
-
-// ===========================================================================
-// Compare
-// ===========================================================================
 
 const COMPARE_VIEWS = [
   {key: "access", label: "Access"},
@@ -4308,10 +4171,6 @@ class CompareTab extends React.Component {
   }
 }
 
-// ===========================================================================
-// Who has access
-// ===========================================================================
-
 const MULTI_MATCH_TYPES = new Set(["ps", "psg", "psl", "group", "queue", "pkg", "systemPermission", "objectPermission"]);
 
 class LookupTab extends React.Component {
@@ -4553,10 +4412,6 @@ class LookupTab extends React.Component {
   }
 }
 
-// ===========================================================================
-// 4. App shell and start-up
-// ===========================================================================
-
 class App extends React.Component {
   constructor(props) {
     super(props);
@@ -4658,12 +4513,12 @@ class App extends React.Component {
             ))
           )
         ),
-        loadError ? h("div", {className: "slds-p-around_medium"}, h(Notice, {variant: "error", title: "Couldn't load org data"}, h("p", {}, loadError), h("p", {}, "Check your session and that you have the View Setup and Configuration permission."))) : null,
-        ref && ref.warnings.length ? h("div", {className: "slds-p-horizontal_small slds-p-top_small"},
+        loadError ? h("div", {className: "slds-p-vertical_medium"}, h(Notice, {variant: "error", title: "Couldn't load org data"}, h("p", {}, loadError), h("p", {}, "Check your session and that you have the View Setup and Configuration permission."))) : null,
+        ref && ref.warnings.length ? h("div", {className: "slds-p-top_small"},
           h(Notice, {variant: "warning", title: "Some data couldn't be loaded"}, h("ul", {className: "slds-list_dotted"}, ref.warnings.map((w, i) => h("li", {key: i}, w))))) : null,
-        ref && writesData && isProductionOrg(sfHost) ? h("div", {className: "slds-p-horizontal_small slds-p-top_small"},
+        ref && writesData && isProductionOrg(sfHost) ? h("div", {className: "slds-p-top_small"},
           h(Notice, {variant: "warning"}, "This is a production org. Changes take effect immediately.")) : null,
-        TABS.filter(t => visited.has(t.key)).map(t => h("div", {key: t.key, role: "tabpanel", hidden: t.key !== tab, className: "slds-p-around_small"}, this.renderTab(t.key)))
+        TABS.filter(t => visited.has(t.key)).map(t => h("div", {key: t.key, role: "tabpanel", hidden: t.key !== tab, className: "slds-p-vertical_small"}, this.renderTab(t.key)))
       )
     );
   }

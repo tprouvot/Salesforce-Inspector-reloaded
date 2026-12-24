@@ -403,11 +403,46 @@ function requiredUserFields(ref) {
     .map(f => f.name);
 }
 
+const NAME_COLUMNS = {
+  "Profile.Name": {items: "profiles", idField: "ProfileId"},
+  "UserRole.Name": {items: "roles", idField: "UserRoleId"}
+};
+const PANEL_FIELDS = new Set([...Object.keys(NAME_COLUMNS), "ProfileId", "UserRoleId", ...LOCALE_FIELDS]);
+const FIXED_FIELDS = new Map([
+  ...["Username", "Email", "FirstName", "LastName", "Alias", "CommunityNickname", "FederationIdentifier"].map(n => [n, "In table"]),
+  ["IsActive", "Always active"]
+]);
+
+function columnMeta(ref, name) {
+  const column = NAME_COLUMNS[name];
+  if (!ref || !column) {
+    return ref?.fieldsByName.get(name);
+  }
+  const items = [...ref[column.items].values()];
+  const isDuplicate = item => items.some(o => o !== item && o.label === item.label);
+  return {
+    name, label: name, type: "picklist", createable: true,
+    picklistValues: items.map(o => ({value: o.id, label: isDuplicate(o) ? `${o.label} (${o.sub})` : o.label, active: true}))
+  };
+}
+
+function nameToId(ref, name, value) {
+  const items = [...ref[NAME_COLUMNS[name].items].values()];
+  const lower = value.toLowerCase();
+  const byId = items.find(o => o.id === value || (value.length === 15 && o.id.startsWith(value)) || o.raw.DeveloperName?.toLowerCase() === lower);
+  const byName = items.filter(o => o.label.toLowerCase() === lower);
+  return byId?.id || (byName.length === 1 ? byName[0].id : value);
+}
+
 function extraFieldOptions(ref) {
-  return (ref.userDescribe?.fields || [])
-    .filter(settableField)
-    .map(f => ({id: f.name, label: f.label, sub: f.name + (f.custom ? "" : " (standard)")}))
-    .sort((a, b) => a.label.localeCompare(b.label));
+  const fields = (ref.userDescribe?.fields || []).map(f => {
+    const blocked = FIXED_FIELDS.get(f.name)
+      || (!f.createable || f.calculated ? "Read-only" : null)
+      || (["base64", "address", "location"].includes(f.type) ? "Not supported" : null);
+    return {id: f.name, label: f.label, sub: f.name + (f.custom ? "" : " (standard)"), badge: blocked, disabled: !!blocked};
+  });
+  const names = Object.entries(NAME_COLUMNS).map(([name, c]) => ({id: name, label: name, sub: "Sets " + c.idField + " by name"}));
+  return [...fields, ...names].sort((a, b) => !!a.disabled - !!b.disabled || a.label.localeCompare(b.label));
 }
 
 function coerceFieldValue(field, raw) {
@@ -930,6 +965,7 @@ async function validateProvisioning({rows = [], targets = [], bundle, profileId,
   };
 
   const newRows = rows.filter(r => !r.userId);
+  const profileIdOf = row => row.extra?.ProfileId || profileId;
   const requiredFields = newRows.length ? requiredUserFields(ref) : [];
   await refreshLicenseCounts(ref).catch(err => warnings.push("Couldn't refresh license counts: " + err.message));
 
@@ -942,7 +978,7 @@ async function validateProvisioning({rows = [], targets = [], bundle, profileId,
 
   // Row checks
   if (newRows.length) {
-    if (!profileId) {
+    if (!newRows.every(profileIdOf)) {
       errors.push("Choose a profile for the new users.");
     }
     const seenUsernames = new Map(); // lower-case username -> [row keys]
@@ -992,7 +1028,7 @@ async function validateProvisioning({rows = [], targets = [], bundle, profileId,
         } else if (["int", "double", "currency", "percent"].includes(f.type) && Number.isNaN(Number(String(value).replace(",", ".")))) {
           rowError(row.key, `${f.label} must be a number.`);
         } else if (f.type === "reference" && !/^[a-zA-Z0-9]{15}([a-zA-Z0-9]{3})?$/.test(String(value).trim())) {
-          rowError(row.key, `${f.label} must be a record Id.`);
+          rowError(row.key, `"${value}" isn't a record Id or a known name for ${f.label}.`);
         }
       }
     }
@@ -1047,13 +1083,19 @@ async function validateProvisioning({rows = [], targets = [], bundle, profileId,
     }
 
     // User license seats
-    const profile = ref.profiles.get(profileId);
-    if (profile) {
-      const license = ref.userLicenses.get(profile.licenseId);
+    const seats = new Map();
+    for (const row of newRows) {
+      const licenseId = ref.profiles.get(profileIdOf(row))?.licenseId;
+      if (licenseId) {
+        seats.set(licenseId, (seats.get(licenseId) || 0) + 1);
+      }
+    }
+    for (const [licenseId, needed] of seats) {
+      const license = ref.userLicenses.get(licenseId);
       if (license) {
         const free = available(license.TotalLicenses, license.UsedLicenses);
-        if (newRows.length > free) {
-          errors.push(`Not enough ${license.Name} licenses: ${newRows.length} needed, ${free} available.`);
+        if (needed > free) {
+          errors.push(`Not enough ${license.Name} licenses: ${needed} needed, ${free} available.`);
         }
       }
     }
@@ -1068,12 +1110,12 @@ async function validateProvisioning({rows = [], targets = [], bundle, profileId,
       info.push(`Also assigning ${itemLabel(ref, "psl", pslId)}, required by ${[...new Set(reasons)].join(", ")}.`);
     }
   }
-  const newProfile = ref.profiles.get(profileId);
+  const newProfiles = [...new Set(newRows.map(profileIdOf))].map(id => ref.profiles.get(id)).filter(Boolean);
   const incompatible = [];
   for (const need of userLicenseNeeds) {
     const licenseName = ref.userLicenses.get(need.licenseId)?.Name || need.licenseId;
-    if (newRows.length && newProfile && newProfile.licenseId !== need.licenseId) {
-      errors.push(`${need.reason} requires the ${licenseName} user license, but profile ${newProfile.label} uses ${newProfile.sub}.`);
+    for (const p of newProfiles.filter(p => p.licenseId !== need.licenseId)) {
+      errors.push(`${need.reason} requires the ${licenseName} user license, but profile ${p.label} uses ${p.sub}.`);
     }
     const mismatched = targets.filter(t => t.Profile?.UserLicenseId && t.Profile.UserLicenseId !== need.licenseId);
     if (mismatched.length) {
@@ -1569,6 +1611,8 @@ const HEADER_ALIASES = {
   username: "Username", login: "Username",
   alias: "Alias",
   nickname: "CommunityNickname", communitynickname: "CommunityNickname",
+  "profile.name": "Profile.Name", profile: "Profile.Name", profilename: "Profile.Name",
+  "userrole.name": "UserRole.Name", role: "UserRole.Name", rolename: "UserRole.Name",
   federationid: "FederationIdentifier", federationidentifier: "FederationIdentifier", ssoid: "FederationIdentifier"
 };
 const POSITIONAL = ["FirstName", "LastName", "Email", "Username", "Alias", "FederationIdentifier"];
@@ -1607,7 +1651,7 @@ function parsePastedUsers(text, ref) {
   }
   const delimiter = lines[0].includes("\t") ? "\t" : (lines[0].includes(";") && !lines[0].includes(",") ? ";" : ",");
   const first = splitLine(lines[0], delimiter).map(c => c.trim());
-  const fieldNameLower = new Map([...ref.fieldsByName.values()].filter(f => f.createable).map(f => [f.name.toLowerCase(), f.name]));
+  const fieldNameLower = new Map([...ref.fieldsByName.values()].filter(f => f.createable && f.name !== "IsActive").map(f => [f.name.toLowerCase(), f.name]));
   const mapHeader = cell => HEADER_ALIASES[cell.toLowerCase().replace(/[\s_-]/g, "")] || fieldNameLower.get(cell.toLowerCase()) || null;
   const mapped = first.map(mapHeader);
   const hasHeader = mapped.some(Boolean) && !first.some(c => isValidEmail(c));
@@ -1624,7 +1668,7 @@ function parsePastedUsers(text, ref) {
       if (POSITIONAL.includes(col) || col === "CommunityNickname") {
         row[col] = value;
       } else {
-        row.extra[col] = value;
+        row.extra[col] = NAME_COLUMNS[col] ? nameToId(ref, col, value) : value;
       }
     });
     if (!row.FirstName && !row.LastName && row.Email) {
@@ -1831,9 +1875,11 @@ function FieldInput({field, value, onChange, id, placeholder, compact, disabled,
     const options = field.type === "boolean"
       ? [{value: "true", label: "Yes"}, {value: "false", label: "No"}]
       : field.picklistValues.filter(p => p.active).map(p => ({value: p.value, label: p.label}));
+    const preset = v ? null : options.find(o => o.label === placeholder);
+    const shown = preset?.value || v;
     control = h("div", {className: "slds-select_container"},
-      h("select", {className: "slds-select" + (compact ? " uc-cell-input" : ""), id, value: v, disabled, "aria-label": label || field.label, onChange: e => onChange(e.target.value)},
-        h("option", {value: ""}, placeholder ? `Default: ${placeholder}` : "None"),
+      h("select", {className: "slds-select" + (compact ? " uc-cell-input" : ""), id, value: shown, disabled, "aria-label": label || field.label, onChange: e => onChange(e.target.value)},
+        preset ? null : h("option", {value: ""}, placeholder ? `Default: ${placeholder}` : "None"),
         v && !options.some(o => o.value === v) ? h("option", {value: v}, v) : null,
         options.map(o => h("option", {key: o.value, value: o.value}, o.label))
       ));
@@ -1911,10 +1957,10 @@ class Lookup extends React.Component {
   }
 
   computeLocal(term) {
-    const {options = [], excludeIds} = this.props;
+    const {options = [], excludeIds, maxOptions = MAX_OPTIONS} = this.props;
     const words = term.toLowerCase().split(/\s+/).filter(Boolean);
     const all = options.filter(o => !excludeIds?.has(o.id) && (!words.length || matches(o, words)));
-    return {results: all.slice(0, MAX_OPTIONS), total: all.length};
+    return {results: all.slice(0, maxOptions), total: all.length};
   }
 
   runSearch(term) {
@@ -1986,10 +2032,15 @@ class Lookup extends React.Component {
         this.onFocus();
         return;
       }
-      this.setState({active: Math.min(results.length - 1, active + 1)});
+      const next = results.findIndex((o, i) => i > active && !o.disabled);
+      this.setState({active: next < 0 ? active : next});
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      this.setState({active: Math.max(0, active - 1)});
+      let prev = active - 1;
+      while (prev >= 0 && results[prev].disabled) {
+        prev--;
+      }
+      this.setState({active: prev < 0 ? active : prev});
     } else if (e.key === "Enter") {
       e.preventDefault();
       this.select(results[active]);
@@ -2052,18 +2103,19 @@ class Lookup extends React.Component {
                 !loading ? results.map((o, i) => h("li", {key: o.id, className: "slds-listbox__item", role: "presentation"},
                   h("div", {
                     id: `${id}-opt-${i}`,
-                    className: "slds-media slds-listbox__option slds-listbox__option_entity slds-listbox__option_has-meta" + (i === active ? " slds-has-focus" : ""),
+                    className: "slds-media slds-listbox__option slds-listbox__option_entity slds-listbox__option_has-meta" + (o.disabled ? "" : i === active ? " slds-has-focus" : ""),
                     role: "option",
-                    "aria-selected": i === active ? "true" : "false",
+                    "aria-selected": i === active && !o.disabled ? "true" : "false",
                     "aria-disabled": o.disabled ? "true" : undefined,
                     onMouseDown: e => e.preventDefault(),
-                    onMouseEnter: () => this.setState({active: i}),
+                    onMouseEnter: () => !o.disabled && this.setState({active: i}),
                     onClick: () => this.select(o)
                   },
                   h("span", {className: "slds-media__body"},
-                    h("span", {className: "slds-listbox__option-text slds-listbox__option-text_entity"}, o.label, h(Badge, {label: o.badge, variant: "light"})),
+                    h("span", {className: "slds-listbox__option-text slds-listbox__option-text_entity"}, o.label, o.disabled ? null : h(Badge, {label: o.badge, variant: "light"})),
                     o.sub ? h("span", {className: "slds-listbox__option-meta slds-listbox__option-meta_entity"}, o.sub) : null
-                  )
+                  ),
+                  o.disabled ? h("span", {className: "slds-no-flex", style: {alignSelf: "center"}}, h(Badge, {label: o.badge})) : null
                   )
                 )) : null,
                 !loading && total > results.length ? h("li", {className: "slds-listbox__item", role: "presentation"},
@@ -2600,7 +2652,25 @@ class NewUsersTab extends React.Component {
   }
 
   fieldMeta(name) {
-    return this.props.org?.fieldsByName.get(name);
+    return columnMeta(this.props.org, name);
+  }
+
+  blankValue(name, {withAll = true} = {}) {
+    const {extraDefaults, profile, role, locale, sourceUser, approvalEmails} = this.state;
+    const field = this.fieldMeta(name);
+    const panel = {
+      ...locale, ProfileId: profile?.id, UserRoleId: role?.id, "Profile.Name": profile?.id, "UserRole.Name": role?.id,
+      ...(this.approvalSupported ? approvalEmailsToFields(approvalEmails) : {})
+    };
+    const copied = this.copiedFields().some(f => f.name === name) ? sourceUser[name] : null;
+    const value = [withAll ? extraDefaults[name] : null, panel[name], copied, field?.defaultValue].find(v => !isBlank(v));
+    if (value === undefined) {
+      return "";
+    }
+    if (field?.type === "boolean") {
+      return coerceFieldValue(field, String(value)) ? "Yes" : "No";
+    }
+    return field?.picklistValues?.find(p => p.value === value)?.label || String(value);
   }
 
   addExtraFields(names) {
@@ -2610,7 +2680,7 @@ class NewUsersTab extends React.Component {
       const defaults = {...s.extraDefaults};
       // When cloning, start from the source user's value.
       added.forEach(n => {
-        if (s.sourceUser && s.sourceUser[n] !== null && s.sourceUser[n] !== undefined && defaults[n] === undefined) {
+        if (!PANEL_FIELDS.has(n) && s.sourceUser && s.sourceUser[n] !== null && s.sourceUser[n] !== undefined && defaults[n] === undefined) {
           defaults[n] = String(s.sourceUser[n]);
         }
       });
@@ -2704,7 +2774,7 @@ class NewUsersTab extends React.Component {
         approvalEmails: approvalEmailsFromUser(u),
         bundle: bundleFromSnapshot(snap, ref),
         extraDefaults: Object.fromEntries(this.state.extraFields
-          .filter(f => u[f.name] !== null && u[f.name] !== undefined && u[f.name] !== "")
+          .filter(f => !PANEL_FIELDS.has(f.name) && u[f.name] !== null && u[f.name] !== undefined && u[f.name] !== "")
           .map(f => [f.name, String(u[f.name])])),
         validation: null
       });
@@ -2738,7 +2808,7 @@ class NewUsersTab extends React.Component {
     if (this.approvalSupported) {
       Object.assign(rec, approvalEmailsToFields(this.state.approvalEmails));
     }
-    rec.ProfileId = profile.id;
+    rec.ProfileId = profile?.id;
     if (role) {
       rec.UserRoleId = role.id;
     }
@@ -2763,11 +2833,14 @@ class NewUsersTab extends React.Component {
   /** Row value, or the "value for all users" when the cell is empty. Only fields still shown as columns. */
   effectiveExtra(row) {
     const extra = {};
-    for (const {name} of this.state.extraFields) {
-      const own = row.extra?.[name];
-      const value = own !== undefined && String(own).trim() !== "" ? own : this.state.extraDefaults[name];
-      if (value !== undefined && String(value).trim() !== "") {
-        extra[name] = value;
+    for (const source of [this.state.extraDefaults, row.extra || {}]) {
+      // Name columns go last so they win over the matching Id column.
+      const names = this.state.extraFields.map(f => f.name).sort((a, b) => !!NAME_COLUMNS[a] - !!NAME_COLUMNS[b]);
+      for (const name of names) {
+        const value = source[name];
+        if (value !== undefined && String(value).trim() !== "") {
+          extra[NAME_COLUMNS[name]?.idField || name] = value;
+        }
       }
     }
     return extra;
@@ -3138,7 +3211,7 @@ class NewUsersTab extends React.Component {
                   h(FieldInput, {
                     field: this.fieldMeta(name), compact: true, disabled: locked,
                     value: r.extra?.[name],
-                    placeholder: this.state.extraDefaults[name] || "",
+                    placeholder: this.blankValue(name),
                     label: this.fieldMeta(name)?.label || name,
                     onChange: v => this.updateRow(r.key, {extra: {...r.extra, [name]: v}})
                   }))),
@@ -3190,6 +3263,7 @@ class NewUsersTab extends React.Component {
       disabled: !ref,
       options: ref ? extraFieldOptions(ref) : [],
       excludeIds: have,
+      maxOptions: Infinity,
       keepOpen: false,
       onSelect: o => this.addExtraFields([o.id])
     }),
@@ -3211,7 +3285,7 @@ class NewUsersTab extends React.Component {
             h("label", {className: "slds-form-element__label", htmlFor: `uc-${tabKey}-default-${name}`}, "Value for all users (optional)"),
             h("div", {className: "slds-form-element__control"},
               h(FieldInput, {
-                field, id: `uc-${tabKey}-default-${name}`, value: extraDefaults[name], label: `${label}: value for all users`,
+                field, id: `uc-${tabKey}-default-${name}`, value: extraDefaults[name], placeholder: this.blankValue(name, {withAll: false}), label: `${label}: value for all users`,
                 onChange: v => this.setState(st => ({extraDefaults: {...st.extraDefaults, [name]: v}, validation: null}))
               }))
           )
@@ -3269,7 +3343,7 @@ class NewUsersTab extends React.Component {
       confirmDisabled: !validation.ok
     },
     h("ul", {className: "slds-list_dotted slds-m-bottom_medium"},
-      toCreate ? h("li", {}, `Creates ${plural(toCreate, "user")} with profile ${profile?.label || "(none)"}${role ? " and role " + role.label : ""}.`) : null,
+      toCreate ? h("li", {}, `Creates ${plural(toCreate, "user")} with profile ${profile?.label || "(none)"}${role ? " and role " + role.label : ""}${rows.some(r => !r.userId && (r.extra.ProfileId || r.extra.UserRoleId)) ? " (rows with their own profile or role use that instead)" : ""}.`) : null,
       existing ? h("li", {}, `Retries access for ${plural(existing, "user")} created earlier. Anything they already have is skipped.`) : null,
       bundleSize(eff) ? h("li", {}, `Assigns ${bundleSummary(eff)} to each user.`) : h("li", {}, "No additional access is assigned."),
       this.props.clone && sourceUser ? h("li", {}, `Copies ${this.copiedFields().length} user settings from ${sourceUser.Name}.`) : null,

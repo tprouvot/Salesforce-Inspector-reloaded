@@ -184,7 +184,10 @@ function seatsText(total, used) {
   return `${available(total, used)} of ${total} available`;
 }
 
-async function loadReferenceData() {
+// TODO: Cache per-org reference data with DataCache (profiles, roles, permission sets, groups, User describe)
+// so later visits show cached data immediately and refresh in the background. License seat counts are already
+// re-read at every review.
+async function loadReferenceData(userInfoPromise) {
   const warnings = [];
   const safe = async (label, promise) => {
     try {
@@ -196,13 +199,24 @@ async function loadReferenceData() {
     }
   };
 
+  // Reuse the header's getUserInfo() call so the current User query doesn't wait for the rest of round 1.
+  const currentUserPromise = (userInfoPromise
+    ? Promise.resolve(userInfoPromise).then(info => info?.userId || null)
+    : sfConn.soap(sfConn.wsdl(apiVersion, "Partner"), "getUserInfo", {}).then(info => info?.userId || null)
+  ).then(userId => userId
+    ? queryAll(`SELECT Id, Name, TimeZoneSidKey, LocaleSidKey, LanguageLocaleKey, EmailEncodingKey FROM User WHERE Id = ${soqlString(to18(userId))}`).then(r => r[0] || null)
+    : null
+  ).catch(err => {
+    console.error("current user", err);
+    return null;
+  });
+
   const [
-    userInfo, userDescribe, permissionSetDescribe,
-    profiles, roles, userLicenses, psls, permSets, psgs, groups, packages, permAccess
+    userDescribe,
+    profiles, roles, userLicenses, psls, permSets, psgs, groups, packages, permAccess,
+    orgRows, currentUser
   ] = await Promise.all([
-    sfConn.soap(sfConn.wsdl(apiVersion, "Partner"), "getUserInfo", {}),
     sfConn.rest(`${api()}/sobjects/User/describe`),
-    safe("permission set fields", sfConn.rest(`${api()}/sobjects/PermissionSet/describe`)),
     safe("profiles", queryAll("SELECT Id, Name, UserLicenseId, UserLicense.Name, UserType FROM Profile ORDER BY Name")),
     safe("roles", queryAll("SELECT Id, Name, DeveloperName, ParentRoleId FROM UserRole WHERE PortalType = 'None' ORDER BY Name")),
     safe("user licenses", queryAll("SELECT Id, Name, MasterLabel, TotalLicenses, UsedLicenses, Status FROM UserLicense")),
@@ -211,7 +225,9 @@ async function loadReferenceData() {
     safe("permission set groups", queryAll("SELECT Id, DeveloperName, MasterLabel, NamespacePrefix, Status, Description FROM PermissionSetGroup ORDER BY MasterLabel")),
     safe("groups and queues", queryAll("SELECT Id, Name, DeveloperName, Type FROM Group WHERE Type IN ('Regular', 'Queue') ORDER BY Name")),
     safe("package licenses", queryAll("SELECT Id, NamespacePrefix, AllowedLicenses, UsedLicenses, Status, ExpirationDate FROM PackageLicense ORDER BY NamespacePrefix")),
-    safe("your permissions", queryAll("SELECT PermissionsManageUsers, PermissionsAssignPermissionSets, PermissionsManageInternalUsers FROM UserPermissionAccess"))
+    safe("your permissions", queryAll("SELECT PermissionsManageUsers, PermissionsAssignPermissionSets, PermissionsManageInternalUsers FROM UserPermissionAccess")),
+    queryAll("SELECT DefaultLocaleSidKey, TimeZoneSidKey, LanguageLocaleKey FROM Organization").catch(() => [null]),
+    currentUserPromise
   ]);
 
   const userLicenseMap = new Map(userLicenses.map(l => [l.Id, l]));
@@ -281,15 +297,7 @@ async function loadReferenceData() {
   const roleMap = new Map(roles.map(r => [r.Id, {id: r.Id, label: r.Name, sub: r.DeveloperName, raw: r}]));
 
   const fieldsByName = new Map(userDescribe.fields.map(f => [f.name, f]));
-  const systemPermissionFields = (permissionSetDescribe.fields || [])
-    .filter(f => f.type === "boolean" && f.name.startsWith("Permissions"))
-    .map(f => ({name: f.name, label: f.label}));
-
-  const currentUserId = to18(userInfo.userId);
-  const [[currentUser], [org]] = await Promise.all([
-    queryAll(`SELECT Id, Name, TimeZoneSidKey, LocaleSidKey, LanguageLocaleKey, EmailEncodingKey FROM User WHERE Id = ${soqlString(currentUserId)}`),
-    queryAll("SELECT DefaultLocaleSidKey, TimeZoneSidKey, LanguageLocaleKey FROM Organization").catch(() => [null])
-  ]);
+  const org = orgRows[0] || null;
   // New users default to the org's locale settings, as in Setup. Email encoding has no org default, so it comes from you.
   const localeDefaults = {
     TimeZoneSidKey: org?.TimeZoneSidKey || currentUser?.TimeZoneSidKey || "",
@@ -312,12 +320,33 @@ async function loadReferenceData() {
     userLicenses: userLicenseMap,
     userDescribe,
     fieldsByName,
-    systemPermissionFields,
+    systemPermissionFields: null,
+    systemPermissionFieldsPromise: null,
     currentUser,
     localeDefaults,
     permissions,
     warnings
   };
+}
+
+/** Lazily fetches PermissionSet/describe the first time system permissions are needed. */
+async function ensureSystemPermissionFields(ref) {
+  if (ref.systemPermissionFields) {
+    return ref.systemPermissionFields;
+  }
+  if (!ref.systemPermissionFieldsPromise) {
+    ref.systemPermissionFieldsPromise = sfConn.rest(`${api()}/sobjects/PermissionSet/describe`).then(describe => {
+      const fields = (describe.fields || [])
+        .filter(f => f.type === "boolean" && f.name.startsWith("Permissions"))
+        .map(f => ({name: f.name, label: f.label}));
+      ref.systemPermissionFields = fields;
+      return fields;
+    }).catch(err => {
+      ref.systemPermissionFieldsPromise = null;
+      throw err;
+    });
+  }
+  return ref.systemPermissionFieldsPromise;
 }
 
 /** Re-reads license seat counts so validation doesn't rely on numbers from page load. */
@@ -634,7 +663,8 @@ async function loadEffectivePermissions(userIds, ref) {
   const psIds = [...sourceLabel.keys()];
 
   // System permissions: split fields so the query URL stays short.
-  const permFields = ref.systemPermissionFields.map(f => f.name);
+  const systemPermissionFields = await ensureSystemPermissionFields(ref);
+  const permFields = systemPermissionFields.map(f => f.name);
   const grantedByPs = new Map(psIds.map(id => [id, new Set()]));
   for (const fieldPart of chunk(permFields, 120)) {
     const records = await queryIn(psIds, inList => `SELECT Id, ${fieldPart.join(", ")} FROM PermissionSet WHERE Id IN (${inList})`, 100);
@@ -2293,7 +2323,9 @@ class AccessPicker extends React.Component {
     // Read on every render so a template saved in another tab shows up here too.
     const templates = loadTemplates(this.props.sfHost);
     const total = bundleSize(bundle);
-    const autoAddedLabels = CATEGORY_ORDER.flatMap(key => (autoAdded[key] || []).map(id => ref.items[key].get(id)?.label || id));
+    const autoAddedLabels = ref
+      ? CATEGORY_ORDER.flatMap(key => (autoAdded[key] || []).map(id => ref.items[key].get(id)?.label || id))
+      : [];
 
     const templateControls = h("div", {className: "uc-template-bar slds-m-bottom_small"},
       saving
@@ -2324,7 +2356,7 @@ class AccessPicker extends React.Component {
               label: "Templates",
               value: "",
               placeholder: templates.length ? "Load a template" : "No saved templates",
-              disabled: !templates.length,
+              disabled: !ref || !templates.length,
               options: templates.map(t => ({value: t.name, label: `${t.name} (${bundleSize(t.bundle || {})} items)`})),
               onChange: v => this.onLoadTemplate(v)
             })
@@ -2350,15 +2382,16 @@ class AccessPicker extends React.Component {
     total === 0 && emptyHint ? h("p", {className: "slds-text-color_weak slds-m-bottom_small"}, emptyHint) : null,
     categories.map(key => {
       const c = CATEGORIES[key];
-      const map = ref.items[key];
+      const map = ref ? ref.items[key] : null;
       const selected = bundle[key] || [];
       const selectedSet = new Set(selected);
-      const items = selected.map(id => map.get(id) || {id, label: id, badge: "Not found"});
+      const items = selected.map(id => map?.get(id) || {id, label: id, badge: ref ? "Not found" : null});
       return h(Section, {key, title: c.label, count: selected.length, defaultOpen: key === "ps" || key === "psg" || selected.length > 0},
         h(Lookup, {
           id: `${idPrefix}-${key}`,
-          placeholder: `Search ${map.size} ${c.label.toLowerCase()}`,
-          options: [...map.values()],
+          placeholder: map ? `Search ${map.size} ${c.label.toLowerCase()}` : "Loading…",
+          disabled: !map,
+          options: map ? [...map.values()] : [],
           excludeIds: selectedSet,
           onSelect: o => this.setCategory(key, [...selected, o.id])
         }),
@@ -2673,7 +2706,7 @@ class NewUsersTab extends React.Component {
       sourceFrozen: false,
       profile: null,
       role: null,
-      locale: Object.fromEntries(LOCALE_FIELDS.map(f => [f, ref.localeDefaults?.[f] || ref.currentUser?.[f] || ""])),
+      locale: Object.fromEntries(LOCALE_FIELDS.map(f => [f, ref?.localeDefaults?.[f] || ref?.currentUser?.[f] || ""])),
       bundle: emptyBundle(),
       groupsEnabled: Object.fromEntries(FIELD_GROUPS.map(g => [g.key, true])),
       rows: [newRow(), newRow(), newRow()],
@@ -2689,16 +2722,17 @@ class NewUsersTab extends React.Component {
       pasteOpen: false,
       pasteText: "",
       // Extra User fields shown as columns: required ones (e.g. a custom Business Unit) plus any you add.
-      extraFields: requiredUserFields(ref).map(name => ({name, required: true})),
+      extraFields: ref ? requiredUserFields(ref).map(name => ({name, required: true})) : [],
       extraDefaults: {}
     };
     // The approval email fields are set from their own dropdown, so they're left out of the settings copy.
-    this.copyable = copyableUserFields(ref).filter(f => !Object.values(APPROVAL_EMAIL_FIELDS).includes(f.name));
-    this.approvalSupported = approvalEmailsSupported(ref);
+    this.copyable = ref ? copyableUserFields(ref).filter(f => !Object.values(APPROVAL_EMAIL_FIELDS).includes(f.name)) : [];
+    this.approvalSupported = ref ? approvalEmailsSupported(ref) : false;
+    this.pendingPrefill = null;
   }
 
   fieldMeta(name) {
-    return this.props.org.fieldsByName.get(name);
+    return this.props.org?.fieldsByName.get(name);
   }
 
   addExtraFields(names) {
@@ -2735,13 +2769,46 @@ class NewUsersTab extends React.Component {
 
   componentDidMount() {
     if (this.props.prefill) {
-      this.applyPrefill(this.props.prefill);
+      if (this.props.org) {
+        this.applyPrefill(this.props.prefill);
+      } else {
+        this.pendingPrefill = this.props.prefill;
+      }
     }
   }
 
   componentDidUpdate(prev) {
+    if (!prev.org && this.props.org) {
+      const ref = this.props.org;
+      this.copyable = copyableUserFields(ref).filter(f => !Object.values(APPROVAL_EMAIL_FIELDS).includes(f.name));
+      this.approvalSupported = approvalEmailsSupported(ref);
+      const reqFields = requiredUserFields(ref);
+      this.setState(s => {
+        const have = new Set(s.extraFields.map(f => f.name));
+        const added = reqFields.filter(n => !have.has(n)).map(name => ({name, required: true}));
+        const locale = {...s.locale};
+        for (const f of LOCALE_FIELDS) {
+          if (!locale[f]) {
+            locale[f] = ref.localeDefaults?.[f] || ref.currentUser?.[f] || "";
+          }
+        }
+        return {
+          locale,
+          extraFields: added.length ? [...added, ...s.extraFields] : s.extraFields
+        };
+      });
+      if (this.pendingPrefill) {
+        const p = this.pendingPrefill;
+        this.pendingPrefill = null;
+        this.applyPrefill(p);
+      }
+    }
     if (prefillChanged(prev.prefill, this.props.prefill)) {
-      this.applyPrefill(this.props.prefill);
+      if (this.props.org) {
+        this.applyPrefill(this.props.prefill);
+      } else {
+        this.pendingPrefill = this.props.prefill;
+      }
     }
   }
 
@@ -3033,8 +3100,9 @@ class NewUsersTab extends React.Component {
           id: `uc-${this.props.tabKey}-profile`,
           label: "Profile",
           required: true,
-          placeholder: "Search profiles",
-          options: [...ref.profiles.values()],
+          placeholder: ref ? "Search profiles" : "Loading…",
+          disabled: !ref,
+          options: ref ? [...ref.profiles.values()] : [],
           selected: profile,
           onSelect: o => this.setState({profile: o, validation: null}),
           onClear: () => this.setState({profile: null, validation: null})
@@ -3042,8 +3110,9 @@ class NewUsersTab extends React.Component {
         h(SingleLookup, {
           id: `uc-${this.props.tabKey}-role`,
           label: "Role",
-          placeholder: "Search roles (optional)",
-          options: [...ref.roles.values()],
+          placeholder: ref ? "Search roles (optional)" : "Loading…",
+          disabled: !ref,
+          options: ref ? [...ref.roles.values()] : [],
           selected: role,
           onSelect: o => this.setState({role: o}),
           onClear: () => this.setState({role: null})
@@ -3054,7 +3123,9 @@ class NewUsersTab extends React.Component {
               id: `uc-${this.props.tabKey}-${f}`,
               label: localeLabels[f],
               value: locale[f],
-              options: picklistOptions(ref, f),
+              placeholder: ref ? undefined : "Loading…",
+              disabled: !ref,
+              options: ref ? picklistOptions(ref, f) : [],
               onChange: v => this.setState(s => ({locale: {...s.locale, [f]: v}}))
             })
           ))
@@ -3110,8 +3181,9 @@ class NewUsersTab extends React.Component {
       h(Lookup, {
         id: `uc-${tabKey}-add-field`,
         label: "Add a field",
-        placeholder: "Search User fields",
-        options: extraFieldOptions(ref),
+        placeholder: ref ? "Search User fields" : "Loading…",
+        disabled: !ref,
+        options: ref ? extraFieldOptions(ref) : [],
         excludeIds: have,
         keepOpen: false,
         onSelect: o => this.addExtraFields([o.id])
@@ -3383,7 +3455,7 @@ class NewUsersTab extends React.Component {
       blocked ? null : h(ActionBar, {
         text: filled.length ? `${plural(filled.length, "user")}${bundleSize(bundle) ? ", " + bundleSummary(bundle) + " each" : ""}` : "No users yet",
         buttonLabel: validating ? "Checking…" : "Review",
-        disabled: validating || !filled.length,
+        disabled: !ref || validating || !filled.length,
         onClick: () => this.onReview()
       }),
       this.renderPasteModal(),
@@ -3572,7 +3644,7 @@ class AssignTab extends React.Component {
       h(ActionBar, {
         text: ready ? `${what} for ${plural(users.length, "user")}` : "Choose access or a password reset, and users",
         buttonLabel: validating ? "Checking…" : "Review",
-        disabled: !ready || validating,
+        disabled: !ref || !ready || validating,
         onClick: () => this.onReview()
       }),
       reviewing && validation ? h(ConfirmModal, {
@@ -3842,7 +3914,7 @@ class RemoveTab extends React.Component {
       h(ActionBar, {
         text: users.length ? plural(users.length, "user") : "Choose users and what to remove",
         buttonLabel: planning ? "Checking…" : "Review",
-        disabled: !ready || planning,
+        disabled: !ref || !ready || planning,
         onClick: () => this.onReview()
       }),
       this.renderReview(),
@@ -3886,7 +3958,7 @@ class CompareTab extends React.Component {
     if (prefillChanged(prev.prefill, this.props.prefill)) {
       this.applyPrefill(this.props.prefill);
     }
-    if (prevState.users !== this.state.users) {
+    if (prevState.users !== this.state.users || (!prev.org && this.props.org && this.state.users.length >= 2 && !this.state.snapshots)) {
       this.reload();
     }
     if (prevState.view !== this.state.view && ["system", "objects", "fields"].includes(this.state.view) && !this.state.effective) {
@@ -3908,7 +3980,7 @@ class CompareTab extends React.Component {
     const ids = this.state.users.map(u => u.Id);
     const seq = ++this.loadSeq;
     this.setState({effective: null, fieldPerms: null, error: null});
-    if (ids.length < 2) {
+    if (!ref || ids.length < 2) {
       this.setState({snapshots: null});
       return;
     }
@@ -4014,7 +4086,7 @@ class CompareTab extends React.Component {
         rows.push({key: "f-" + f.name, group: f.group, label: f.label, sub: f.name, values});
       });
     } else if (view === "system" && effective) {
-      ref.systemPermissionFields.forEach(p => {
+      (ref.systemPermissionFields || []).forEach(p => {
         const values = users.map(u => {
           const src = effective.system.get(u.Id)?.get(p.name);
           return {on: !!src, text: src ? "Yes" : "", title: src ? "Granted by: " + [...new Set(src)].join(", ") : ""};
@@ -4253,6 +4325,12 @@ class LookupTab extends React.Component {
 
   optionsFor(type) {
     const {org: ref} = this.props;
+    if (type === "objectPermission") {
+      return this.state.objects || [];
+    }
+    if (!ref) {
+      return [];
+    }
     if (CATEGORIES[type]) {
       return [...ref.items[type].values()];
     }
@@ -4263,15 +4341,13 @@ class LookupTab extends React.Component {
       return [...ref.roles.values()];
     }
     if (type === "systemPermission") {
-      return ref.systemPermissionFields.map(f => ({id: f.name, label: f.label, sub: f.name}));
-    }
-    if (type === "objectPermission") {
-      return this.state.objects || [];
+      return (ref.systemPermissionFields || []).map(f => ({id: f.name, label: f.label, sub: f.name}));
     }
     return [];
   }
 
   async onTypeChange(type) {
+    const {org: ref} = this.props;
     this.setState({type, items: [], results: null, selected: new Set(), error: null});
     if (type === "objectPermission" && !this.state.objects) {
       try {
@@ -4279,6 +4355,21 @@ class LookupTab extends React.Component {
       } catch (err) {
         this.setState({error: err.message});
       }
+    } else if (type === "systemPermission" && ref && !ref.systemPermissionFields) {
+      try {
+        await ensureSystemPermissionFields(ref);
+        this.forceUpdate();
+      } catch (err) {
+        this.setState({error: err.message});
+      }
+    }
+  }
+
+  componentDidUpdate(prev) {
+    if (!prev.org && this.props.org && this.state.type === "systemPermission" && !this.props.org.systemPermissionFields) {
+      ensureSystemPermissionFields(this.props.org)
+        .then(() => this.forceUpdate())
+        .catch(err => this.setState({error: err.message}));
     }
   }
 
@@ -4324,8 +4415,16 @@ class LookupTab extends React.Component {
   }
 
   render() {
-    const {sfHost, openTab} = this.props;
+    const {org: ref, sfHost, openTab} = this.props;
     const {type, items, level, activeOnly, match, results, searchedFor, searching, selected, objects, error, filter} = this.state;
+    const itemsLoading = type === "objectPermission"
+      ? !objects
+      : !ref || (type === "systemPermission" && !ref.systemPermissionFields);
+    const itemsPlaceholder = type === "objectPermission"
+      ? "Loading objects…"
+      : type === "systemPermission"
+        ? "Loading permissions…"
+        : "Loading…";
     const typeLabel = LOOKUP_TYPES.find(t => t.key === type)?.label;
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
     const rows = (results || []).filter(r => !words.length || words.every(w => (r.user.Name + " " + r.user.Username + " " + (r.user.Profile?.Name || "")).toLowerCase().includes(w)));
@@ -4349,8 +4448,8 @@ class LookupTab extends React.Component {
             h(Lookup, {
               id: "uc-lookup-items-" + type,
               label: type === "objectPermission" ? "Objects" : typeLabel + (items.length ? ` (${items.length})` : ""),
-              placeholder: type === "objectPermission" && !objects ? "Loading objects…" : "Search and add one or more",
-              disabled: type === "objectPermission" && !objects,
+              placeholder: itemsLoading ? itemsPlaceholder : "Search and add one or more",
+              disabled: itemsLoading,
               options: this.optionsFor(type),
               excludeIds: selectedIds,
               onSelect: o => this.setState(s => ({items: [...s.items, o], results: null}))
@@ -4377,7 +4476,7 @@ class LookupTab extends React.Component {
           h("div", {className: "slds-col slds-no-flex"},
             h(Toggle, {id: "uc-lookup-active", label: "Active users only", checked: activeOnly, onChange: v => this.setState({activeOnly: v, results: null})})),
           h("div", {className: "slds-col slds-no-flex"},
-            h(Button, {label: searching ? "Searching…" : "Find users", variant: "brand", disabled: !items.length || searching, onClick: () => this.onSearch()}))
+            h(Button, {label: searching ? "Searching…" : "Find users", variant: "brand", disabled: !ref || !items.length || searching, onClick: () => this.onSearch()}))
         ),
         (type === "profile" || type === "role") && items.length > 1
           ? h("p", {className: "uc-help slds-text-color_weak slds-m-top_x-small"}, `A user has one ${type}, so this finds users with any of them.`)
@@ -4479,7 +4578,7 @@ class App extends React.Component {
     if (this.userInfoPromise) {
       this.spin(this.userInfoPromise);
     }
-    loadReferenceData().then(ref => {
+    loadReferenceData(this.userInfoPromise).then(ref => {
       this.setState(s => ({ref, spinnerCount: s.spinnerCount - 1}));
       const {initialPrefill} = this.props;
       if (initialPrefill) {
@@ -4564,8 +4663,7 @@ class App extends React.Component {
           h(Notice, {variant: "warning", title: "Some data couldn't be loaded"}, h("ul", {className: "slds-list_dotted"}, ref.warnings.map((w, i) => h("li", {key: i}, w))))) : null,
         ref && writesData && isProductionOrg(sfHost) ? h("div", {className: "slds-p-horizontal_small slds-p-top_small"},
           h(Notice, {variant: "warning"}, "This is a production org. Changes take effect immediately.")) : null,
-        !ref && !loadError ? h("div", {className: "slds-p-around_large"}, h(Spinner, {label: "Loading profiles, permission sets, groups and licenses"})) : null,
-        ref ? TABS.filter(t => visited.has(t.key)).map(t => h("div", {key: t.key, role: "tabpanel", hidden: t.key !== tab, className: "slds-p-around_small"}, this.renderTab(t.key))) : null
+        TABS.filter(t => visited.has(t.key)).map(t => h("div", {key: t.key, role: "tabpanel", hidden: t.key !== tab, className: "slds-p-around_small"}, this.renderTab(t.key)))
       )
     );
   }

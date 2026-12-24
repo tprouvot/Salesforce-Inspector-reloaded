@@ -234,6 +234,7 @@ export async function getUserInfo() {
     const res = await sfConn.soap(sfConn.wsdl(apiVersion, "Partner"), "getUserInfo", {});
     return {
       success: true,
+      userId: res.userId || null,
       userInfo: res.userFullName + " / " + res.userName + " / " + res.organizationName,
       userFullName: res.userFullName,
       userInitials: res.userFullName.split(" ").map(n => n[0]).join(""),
@@ -245,6 +246,7 @@ export async function getUserInfo() {
     console.error("Error fetching user info:", error);
     return {
       success: false,
+      userId: null,
       userInfo: "Error loading user info",
       userFullName: "Unknown User",
       userInitials: "?",
@@ -277,6 +279,7 @@ export async function getUserInfo() {
 export class UserInfoModel {
   constructor(spinForCallback) {
     // Initialize with loading state
+    this.userId = null;
     this.userInfo = "...";
     this.userFullName = "";
     this.userInitials = "";
@@ -296,12 +299,14 @@ export class UserInfoModel {
     const result = await getUserInfo();
 
     // Update all properties from result
+    this.userId = result.userId;
     this.userInfo = result.userInfo;
     this.userFullName = result.userFullName;
     this.userInitials = result.userInitials;
     this.userName = result.userName;
     this.userError = result.userError;
     this.userErrorDescription = result.userErrorDescription;
+    return result;
   }
 
   /**

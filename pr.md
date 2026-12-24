@@ -72,9 +72,13 @@ These points come from the review of an earlier attempt at this feature (`user-m
 | `user-console.css` | **New.** Layout only, SLDS 2 tokens. |
 | `popup.js` | **User Console (q)** button in Management, the `q` shortcut, and Clone / Compare / Add access buttons in `UserDetails`. All behind the new `user-console` show-buttons option. |
 | `options.js` | Adds **User Console** to *Show buttons* (`user-console`, on by default). Existing saved settings merge automatically. |
+| `utils.js` | Exposes `userId` from `getUserInfo()` and `UserInfoModel` so User Console reuses the header's call instead of calling `getUserInfo` twice. |
+| `manifest.json` | Adds `user-console.html` to `web_accessible_resources` and a `user-console` command. |
+| `manifest-firefox.json` | Adds `user-console.html` to `web_accessible_resources`. |
+| `mkdocs.yml` / `README.md` | Registers `docs/user-console.md` in the documentation navigation and feature list. |
 | `user-console.spec.js` | **New.** Playwright E2E tests, alongside the other `*.spec.js` files. |
 
-No new dependencies, no manifest or permission changes.
+No new dependencies or permission changes.
 
 ### Layout of `user-console.js`
 
@@ -190,7 +194,7 @@ All of these ran against the final single `user-console.js`, with React 16+ APIs
 - Who has access with several items
 - Remove results with undo
 
-## Known limitations and follow-ups
+## Known limitations
 
 - **Direct membership only:** group and queue membership doesn't include access through roles or nested groups.
 - **Internal users only:** Experience Cloud and portal users can't be created.
@@ -198,47 +202,12 @@ All of these ran against the final single `user-console.js`, with React 16+ APIs
 - **Undo:** only the most recent removal is kept.
 - **Quick Access Menu:** this preference isn't copied when cloning.
 
-**Possible follow-ups:**
-- Temporary access via permission set assignment expiration dates
-- Custom permissions, Apex classes, apps and tabs in Compare
-- Bulk update of profile, role or manager
-- Portable templates by API name
-- Indirect group membership
+## TODO
+
+- Cache per-org reference data with `DataCache` (profiles, roles, permission sets, groups, User describe) and refresh in the background (`TODO` in `loadReferenceData`).
 
 ## Release notes (`CHANGES.md`)
 
 ```md
 - New **User Console** page (popup > Management, shortcut `q`): bulk create and clone users with all their access, assign and remove access in bulk with undo, compare users down to effective permissions, and find who has a given permission. Also available from Clone, Compare and Add access in the popup's Users tab.
 ```
-
-That spinner isn't a per-tab load. It's the one-time load when the page opens, and every tab waits for it. The message under the spinner says what's loading: *profiles, permission sets, groups and licenses*.
-
-## What happens when the page opens
-
-Before any tab can show, the page loads the org's reference data in two rounds:
-
-1. **Round 1, in parallel:** the User and PermissionSet descriptions, plus queries for profiles, roles, user licenses, permission set licenses, permission sets, permission set groups, groups and queues, package licenses, your permissions, and your user info.
-2. **Round 2, after round 1:** your own User record and the org's default locale.
-
-Round 1 waits for its slowest request, then round 2 adds another wait. These are the usual slow parts:
-
-- **The PermissionSet description** is large, with hundreds of permission fields. Only Compare and Who has access use it, but every tab waits for it.
-- **Groups and queues** come back 2,000 per page, fetched one page after another. An org with many groups pays for each page.
-- **Round 2** only needs your user Id, but it still waits for everything in round 1.
-
-So every tab sits behind the slowest request in the org, even when that tab doesn't need it.
-
-## How I'd make it faster
-
-1. **Show the page immediately.** Render the tabs and cards straight away, and only disable the parts that need data still loading, such as the profile and access lookups, with "Loading…" in them.
-2. **Load only what each tab needs.** The PermissionSet description loads the first time you use Compare's permission views or Who has access for a permission. Nothing else waits for it.
-3. **Cache per org.** Your extension already has a `DataCache` helper. Profiles, roles, permission sets, groups and the User description change rarely, so the page can show the cached copy instantly and refresh it in the background. The license seat counts that review relies on are re-read at every review anyway, so caching doesn't make the checks stale.
-4. **Remove the second round.** Your user Id can come from the same call the header already makes, and the org's default locale query can join round 1.
-
-Options 1, 2 and 4 are low-risk. Option 3 gives the biggest gain on later visits, but it adds cache handling, so it's a larger change.
-
-## To see what's slow in your org
-
-Open DevTools (F12), go to the **Network** tab, reload User Console, and sort by **Time**. The longest request tells us which item above matters most for you. In a Developer Edition org like this one, the PermissionSet description is the most likely culprit.
-
-Do you want me to implement 1, 2 and 4 now, and leave the caching for later?

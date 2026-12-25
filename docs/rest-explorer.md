@@ -38,6 +38,23 @@ The REST Explorer allows you to interact with Salesforce REST APIs directly from
   - Clear all saved queries
   - Clear recent query history
 
+#### Search History, Saved and Templates
+
+The toolbar in the top header bar lets you pick where a request comes from with the **All / History / Saved / Templates** buttons, then search that scope in the box beside them:
+
+- **All**: searches across History, Saved and Templates together, grouped by section
+- **History**: requests you have sent, newest first
+- **Saved**: requests you saved, with their optional labels
+- **Templates**: the pre-configured request templates
+
+The search box names the active scope so you always know what you are filtering, and the scope you picked is remembered for next time. The search matches the label, the HTTP method and the endpoint. Long entries are truncated to two lines in the dropdown, with the full request shown on hover. Drag the bottom-right corner of an open dropdown to set its preferred maximum height.
+
+To save the current request, click **Save Query** next to **Send**. A dialog lets you enter an optional label and confirm with **Enter** or **Save**, followed by a confirmation toast. The button is disabled while the endpoint is empty. Each entry shows an HTTP method badge (`GET`, `POST`, `PATCH`, `PUT` or `DELETE`), and saved entries with a label show it as a badge at the start.
+
+A request is added to the history once it completes successfully (**Send**, **Ctrl+Enter** or **F5**). Failed or aborted requests are not saved.
+
+To delete an entry, highlight it with the arrow keys (or hover over it) and press **Delete** (**Fn+Delete** on a Mac keyboard), or click the **delete icon** (trash). Deleting a history entry is immediate; deleting a saved entry asks for confirmation. Templates cannot be deleted. To clear an entire History or Saved list at once, use the **Clear** buttons in **Options** under the **REST Explorer** tab.
+
 ### Request Body
 
 - Support for JSON request bodies

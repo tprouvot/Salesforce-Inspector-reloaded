@@ -1,5 +1,5 @@
 /* global React ReactDOM */
-import {getLinkTarget, UserInfoModel, getBrowserType, createSpinForMethod, copyToClipboard, applyProductionStyling, StorageHistory} from "./utils.js";
+import {getLinkTarget, UserInfoModel, getBrowserType, createSpinForMethod, createChangeGuard, copyToClipboard, applyProductionStyling, StorageHistory} from "./utils.js";
 import {sfConn, apiVersion} from "./inspector.js";
 // Import the CometD library
 import {CometD} from "./lib/cometd/cometd.js";
@@ -15,6 +15,10 @@ const channelTypes = [
 ];
 
 const PUBLISHABLE_CHANNEL_TYPES = ["platformEvent", "standardPlatformEvent"];
+
+// Prism rewrites the whole highlight layer on every keystroke. Past this length typing gets sluggish,
+// so the payload editor falls back to plain (uncolored) text instead.
+const MAX_PAYLOAD_HIGHLIGHT_LENGTH = 100000;
 
 function createPlatformEventHistory(storageKey, max) {
   return new StorageHistory(storageKey, max, {
@@ -279,6 +283,9 @@ class App extends React.Component {
     this.onConfirmRemoveSaved = this.onConfirmRemoveSaved.bind(this);
     this.onConfirmClearSaved = this.onConfirmClearSaved.bind(this);
     this.disableGenerate = this.disableGenerate.bind(this);
+    this.highlightGuard = createChangeGuard();
+    this.payloadHighlightGuard = createChangeGuard();
+    this.onPayloadScroll = this.onPayloadScroll.bind(this);
     this.getEventChannels();
     this.state = {peLimits: []};
   }
@@ -707,6 +714,41 @@ class App extends React.Component {
     this.generatePayloadFromDescribe();
   }
 
+  // Keep the highlight layer's scroll position in sync since it sits behind the (scrollable) real textarea.
+  onPayloadScroll(e) {
+    const highlight = this.refs.payloadHighlight;
+    if (highlight) {
+      highlight.scrollTop = e.target.scrollTop;
+      highlight.scrollLeft = e.target.scrollLeft;
+    }
+  }
+
+  // Re-highlights the payload JSON shown in the Generate popup. Called after every render, since the payload
+  // is also replaced programmatically (regenerate, history, saved entries) without going through the textarea.
+  updatePayloadHighlight() {
+    const input = this.refs.payloadInput;
+    const codeEl = this.refs.payloadHighlightCode;
+    if (!input || !codeEl || !window.Prism?.languages?.json) {
+      return;
+    }
+    let code = input.value;
+    // Textareas render an extra blank line when the value ends with "\n". Mirror it so the highlight layer does not fall a line short.
+    if (code === "" || code.endsWith("\n")) {
+      code += " ";
+    }
+    const plain = code.length > MAX_PAYLOAD_HIGHLIGHT_LENGTH;
+    input.classList.toggle("sfir-payload-plain", plain);
+    // The element is part of the signature because the popup unmounts it when closed; a remount starts empty.
+    this.payloadHighlightGuard([plain ? "" : code, codeEl, plain], () => {
+      if (plain) {
+        codeEl.textContent = "";
+      } else {
+        codeEl.innerHTML = window.Prism.highlight(code, window.Prism.languages.json, "json");
+      }
+      this.onPayloadScroll({target: input});
+    });
+  }
+
   onGenerateEventPayloadChange(e) {
     let {model} = this.props;
     model.generateEventPayload = e.target.value;
@@ -882,6 +924,15 @@ class App extends React.Component {
       model.generateEventError = err.message || String(err);
       model.generateEventLoading = false;
       model.didUpdate();
+    }
+  }
+
+  componentDidUpdate() {
+    let {model} = this.props;
+    this.updatePayloadHighlight();
+    // Only re-run Prism when the event list actually changed, not on every unrelated render (e.g. selecting an event).
+    if (window.Prism) {
+      this.highlightGuard([model.events, model.events.length], () => window.Prism.highlightAll());
     }
   }
 
@@ -1147,13 +1198,7 @@ class App extends React.Component {
             },
             JSON.stringify(eventWithoutHidden, null, 4)
             );
-          },
-          setTimeout(() => {
-            if (window.Prism) {
-              window.Prism.highlightAll();
-            }
-          }, 0)
-          )
+          })
         )
       )
       )
@@ -1281,15 +1326,24 @@ class App extends React.Component {
       ) : null,
       model.generateEventPayload ? h("div", {className: "slds-form-element slds-m-top_small"},
         h("label", {className: "slds-form-element__label", htmlFor: "generate-event-payload"}, "Event payload (JSON)"),
-        h("textarea", {
-          id: "generate-event-payload",
-          className: "slds-textarea sfir-generate-event-payload",
-          value: model.generateEventPayload,
-          onChange: this.onGenerateEventPayloadChange,
-          disabled: model.generateEventLoading,
-          rows: 12,
-          placeholder: "{}"
-        })
+        h("div", {className: "sfir-payload-editor"},
+          h("pre", {className: "sfir-payload-highlight", ref: "payloadHighlight", "aria-hidden": "true"},
+            h("code", {ref: "payloadHighlightCode"})
+          ),
+          h("textarea", {
+            id: "generate-event-payload",
+            ref: "payloadInput",
+            className: "slds-textarea sfir-generate-event-payload",
+            value: model.generateEventPayload,
+            onChange: this.onGenerateEventPayloadChange,
+            onScroll: this.onPayloadScroll,
+            disabled: model.generateEventLoading,
+            spellCheck: false,
+            wrap: "off",
+            rows: 12,
+            placeholder: "{}"
+          })
+        )
       ) : null,
       model.generateEventError ? h("div", {className: "slds-notify slds-notify_alert slds-theme_alert-texture slds-theme_error slds-m-top_small"},
         h("span", {className: "slds-assistive-text"}, "error"),

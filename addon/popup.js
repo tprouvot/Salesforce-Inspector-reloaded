@@ -131,8 +131,9 @@ class App extends React.PureComponent {
       exportHref: "data-export.html?" + hostArg,
       importHref: "data-import.html?" + hostArg,
       eventMonitorHref: "event-monitor.html?" + hostArg,
-      fieldCreatorHref: "field-creator.html?" + hostArg,
+      fieldManagerHref: "field-manager.html?" + hostArg,
       limitsHref: "limits.html?" + hostArg,
+      objectScannerHref: "object-scanner.html?" + hostArg,
       apiStatisticsHref: "api-statistics.html?" + hostArg,
       latestNotesViewed:
         localStorage.getItem("latestReleaseNotesVersionViewed")
@@ -279,7 +280,7 @@ class App extends React.PureComponent {
       e: ["click", "dataExportBtn"],
       i: ["click", "dataImportBtn"],
       l: ["click", "limitsBtn"],
-      t: ["click", "fieldCreatorBtn"],
+      g: ["click", "fieldManagerBtn"],
       d: ["click", "metaRetrieveBtn"],
       x: ["click", "apiExploreBtn"],
       h: ["click", "homeBtn"],
@@ -393,8 +394,9 @@ class App extends React.PureComponent {
       exportHref,
       importHref,
       eventMonitorHref,
-      fieldCreatorHref,
+      fieldManagerHref,
       limitsHref,
+      objectScannerHref,
       apiStatisticsHref,
       isFieldsPresent,
       latestNotesViewed,
@@ -566,12 +568,12 @@ class App extends React.PureComponent {
               h(
                 "a",
                 {
-                  ref: "fieldCreatorBtn",
-                  href: fieldCreatorHref,
+                  ref: "fieldManagerBtn",
+                  href: fieldManagerHref,
                   target: linkTarget,
                   className: "page-button slds-button slds-button_neutral",
                 },
-                h("span", {}, "Field Crea", h("u", {}, "t"), "or")
+                h("span", {}, "Field Mana", h("u", {}, "g"), "er")
               )
             ),
             h("div", {className: "slds-col slds-size_1-of-1 slds-p-horizontal_xx-small  slds-m-bottom_xx-small"},
@@ -671,7 +673,26 @@ class App extends React.PureComponent {
                 },
                 h("span", {}, "Event ", h("u", {}, "M"), "onitor")
               )
-            )
+            ),
+            isOptionEnabled("object-scanner", hideButtonsOption)
+              ? h(
+                "div",
+                {
+                  className:
+                  "slds-col slds-size_1-of-1 slds-p-horizontal_xx-small slds-m-bottom_xx-small",
+                },
+                h(
+                  "a",
+                  {
+                    ref: "objectScannerBtn",
+                    href: objectScannerHref,
+                    target: linkTarget,
+                    className: "page-button slds-button slds-button_neutral",
+                  },
+                  h("span", {}, "Object Sc", h("u", {}, "a"), "nner")
+                )
+              )
+              : null
           ),
           h(
             "div",
@@ -1036,7 +1057,7 @@ class AllDataBox extends React.PureComponent {
 
   /**
    * Check if sobjects should be loaded
-   * Only load in popup/button context (when inInspector is false), not when embedded in data-export, field-creator, etc.
+   * Only load in popup/button context (when inInspector is false), not when embedded in data-export, field-manager, etc.
    * @returns {boolean} True if Objects tab is active and popup is expanded, or if preload option is enabled and popup is not yet expanded
    */
   shouldLoadSobjects() {
@@ -1746,34 +1767,42 @@ class AllDataBoxSObject extends React.PureComponent {
 
   loadRecordIdDetails() {
     let {selectedValue} = this.state;
-    let {sfHost} = this.props;
-    //If a recordId is selected and the object supports regularApi
+    // Load details from the regular API, or for Flow Versions from the Tooling API.
+    const supportsRegularApi = selectedValue?.sobject?.availableApis?.includes("regularApi");
+    // Flow versions (301...) are exposed only through the Tooling API. Their
+    // display field is MasterLabel rather than Name.
+    const isFlowVersion = selectedValue?.sobject?.name === "Flow"
+      && selectedValue.recordId?.startsWith("301")
+      && selectedValue.sobject.availableApis?.includes("toolingApi");
+
     if (
       selectedValue
       && selectedValue.recordId
       && selectedValue.sobject
-      && selectedValue.sobject.availableApis
-      && selectedValue.sobject.availableApis.includes("regularApi")
+      && (supportsRegularApi || isFlowVersion)
     ) {
       let fields = [
         "Id",
-        "LastModifiedBy.Alias",
-        "CreatedBy.Alias",
         "CreatedDate",
         "LastModifiedDate",
-        "Name",
+        isFlowVersion ? "MasterLabel" : "Name",
       ];
 
-      if (selectedValue.sobject.recordTypesSupported && selectedValue.sobject.recordTypesSupported?.recordTypeInfos?.length > 1) {
+      // Flow versions (Tooling API) do not support the CreatedBy/LastModifiedBy Alias fields.
+      if (!isFlowVersion) {
+        fields.push("LastModifiedBy.Alias", "CreatedBy.Alias");
+      }
+
+      if (supportsRegularApi && selectedValue.sobject.recordTypesSupported?.recordTypeInfos?.length > 1) {
         fields.push("RecordType.DeveloperName", "RecordType.Id");
       }
-      this.restCallForRecordDetails(fields, selectedValue);
+      this.restCallForRecordDetails(fields, selectedValue, isFlowVersion);
     } else {
       this.setState({recordIdDetails: null});
     }
   }
 
-  restCallForRecordDetails(fields, selectedValue) {
+  restCallForRecordDetails(fields, selectedValue, toolingApi = false) {
     let query
       = "SELECT "
       + fields.join()
@@ -1786,51 +1815,54 @@ class AllDataBoxSObject extends React.PureComponent {
       .rest(
         "/services/data/v"
           + apiVersion
-          + "/query?q="
+          + (toolingApi ? "/tooling/query?q=" : "/query?q=")
           + encodeURIComponent(query),
         {logErrors: false}
       )
       .then((res) => {
         for (let record of res.records) {
-          let lastModifiedDate = new Date(record.LastModifiedDate);
-          let createdDate = new Date(record.CreatedDate);
           this.setState({
-            recordIdDetails: {
-              recordTypeId: record.RecordType ? record.RecordType.Id : "",
-              recordName: record.Name ? record.Name : "",
-              recordTypeName: record.RecordType
-                ? record.RecordType.DeveloperName
-                : "",
-              createdBy: record.CreatedBy.Alias,
-              lastModifiedBy: record.LastModifiedBy.Alias,
-              created:
-                createdDate.toLocaleDateString()
-                + " "
-                + createdDate.toLocaleTimeString(),
-              lastModified:
-                lastModifiedDate.toLocaleDateString()
-                + " "
-                + lastModifiedDate.toLocaleTimeString(),
-            },
+            recordIdDetails: this.buildRecordIdDetails(record),
           });
         }
       })
       .catch((e) => {
-        //some fields (Name, RecordTypeId) are not available for particular objects, in this case remove it from the fields list
-        if (e.message.includes("No such column ")) {
+        // Some objects do not expose their display-name (Name/MasterLabel) or RecordType fields; retry without it.
+        const unsupportedDisplayField = fields.find(
+          (field) => field === "Name" || field === "MasterLabel"
+        );
+        if (e.message.includes("No such column ") && unsupportedDisplayField) {
           this.restCallForRecordDetails(
-            fields.filter((field) => field !== "Name"),
-            selectedValue
+            fields.filter((field) => field !== unsupportedDisplayField),
+            selectedValue,
+            toolingApi
           );
         } else if (
           e.message.includes("Didn't understand relationship 'RecordType'")
         ) {
           this.restCallForRecordDetails(
             fields.filter((field) => !field.startsWith("RecordType.")),
-            selectedValue
+            selectedValue,
+            toolingApi
           );
         }
       });
+  }
+
+  buildRecordIdDetails(record) {
+    const formatDateTime = (value) => {
+      const date = new Date(value);
+      return date.toLocaleDateString() + " " + date.toLocaleTimeString();
+    };
+    return {
+      recordTypeId: record.RecordType ? record.RecordType.Id : "",
+      recordName: record.Name || record.MasterLabel || "",
+      recordTypeName: record.RecordType ? record.RecordType.DeveloperName : "",
+      createdBy: record.CreatedBy?.Alias || "",
+      lastModifiedBy: record.LastModifiedBy?.Alias || "",
+      created: formatDateTime(record.CreatedDate),
+      lastModified: formatDateTime(record.LastModifiedDate),
+    };
   }
 
   getBestMatch(query) {
@@ -3161,6 +3193,18 @@ class UserDetails extends React.PureComponent {
       }
       let debugTimeInMs = this.getDebugTimeInMs(debugLogTimeMinutes);
 
+      // Resolve the debug level to use before checking for an existing trace flag,
+      // so a missing configured level always falls back to the same "sfir" level
+      // (otherwise repeated clicks would keep creating duplicate trace flags).
+      let debugLog = await this.getDebugLog(debugLogDebugLevel);
+      let debugLevelId;
+      if (debugLog && debugLog.size > 0) {
+        debugLevelId = debugLog.records[0].Id;
+      } else {
+        debugLevelId = await this.getOrCreateSfirDebugLevel();
+        debugLogDebugLevel = "sfir";
+      }
+
       let traceFlags = await this.getTraceFlags(
         user.Id,
         DTnow,
@@ -3174,22 +3218,12 @@ class UserDetails extends React.PureComponent {
         await this.extendTraceFlag(traceFlags.records[0].Id, DTnow, debugTimeInMs);
         //Else create new trace flag
       } else {
-        let debugLog = await this.getDebugLog(debugLogDebugLevel);
-
-        if (debugLog && debugLog.size > 0) {
-          await this.insertTraceFlag(
-            user.Id,
-            debugLog.records[0].Id,
-            DTnow,
-            debugTimeInMs
-          );
-        } else {
-          throw new Error(
-            'Debug Level with developerName = "'
-              + debugLogDebugLevel
-              + '" not found'
-          );
-        }
+        await this.insertTraceFlag(
+          user.Id,
+          debugLevelId,
+          DTnow,
+          debugTimeInMs
+        );
       }
       // Update button state to show it's enabled
       this.setState({
@@ -3303,6 +3337,40 @@ class UserDetails extends React.PureComponent {
       return sfConn.rest(
         "/services/data/v" + apiVersion + "/tooling/" + query,
         {method: "GET"}
+      );
+    } catch (e) {
+      console.error(e);
+      return null;
+    }
+  }
+
+  async getOrCreateSfirDebugLevel() {
+    const sfirDebugLevelName = "sfir";
+    let debugLog = await this.getDebugLog(sfirDebugLevelName);
+    if (debugLog && debugLog.size > 0) {
+      return debugLog.records[0].Id;
+    }
+    let createdDebugLevel = await this.createDebugLevel(sfirDebugLevelName);
+    return createdDebugLevel.id;
+  }
+
+  createDebugLevel(developerName) {
+    try {
+      let newDebugLevel = {
+        DeveloperName: developerName,
+        MasterLabel: developerName,
+        ApexCode: "FINEST",
+        ApexProfiling: "FINEST",
+        Callout: "FINEST",
+        Database: "FINEST",
+        System: "FINEST",
+        Validation: "FINEST",
+        Visualforce: "FINEST",
+        Workflow: "FINEST",
+      };
+      return sfConn.rest(
+        "/services/data/v" + apiVersion + "/tooling/sobjects/debuglevel",
+        {method: "POST", body: newDebugLevel}
       );
     } catch (e) {
       console.error(e);
@@ -4644,7 +4712,8 @@ class AllDataRecordDetails extends React.PureComponent {
             h(
               "td",
               {},
-              recordIdDetails.created + " (" + recordIdDetails.createdBy + ")"
+              recordIdDetails.created
+                + (recordIdDetails.createdBy ? " (" + recordIdDetails.createdBy + ")" : "")
             )
           ),
           h(
@@ -4655,9 +4724,7 @@ class AllDataRecordDetails extends React.PureComponent {
               "td",
               {},
               recordIdDetails.lastModified
-                + " ("
-                + recordIdDetails.lastModifiedBy
-                + ")"
+                + (recordIdDetails.lastModifiedBy ? " (" + recordIdDetails.lastModifiedBy + ")" : "")
             )
           )
         )
@@ -5159,13 +5226,19 @@ function getRecordId(href) {
   }
 
   // Lightning Experience
-  const lightningHostnames = [
-    ".lightning.force.com",
-    ".lightning.force.mil",
-    ".lightning.crmforce.mil",
-    ".lightning.force.com.mcas.ms",
+  // Match on the "lightning" label being present anywhere in the hostname rather than
+  // an exact suffix, since some domains insert extra labels between "lightning" and the
+  // base domain.
+  const lightningBaseDomains = [
+    ".force.com",
+    ".force.mil",
+    ".crmforce.mil",
+    ".force.com.mcas.ms",
   ];
-  if (lightningHostnames.some((hostname) => url.hostname.endsWith(hostname))) {
+  if (
+    url.hostname.includes(".lightning.")
+    && lightningBaseDomains.some((domain) => url.hostname.endsWith(domain))
+  ) {
     let match;
     if (url.pathname == "/one/one.app") {
       match = url.hash.match(/\/sObject\/([a-zA-Z0-9]+)(?:\/|$)/);

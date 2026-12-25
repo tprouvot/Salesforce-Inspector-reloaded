@@ -208,6 +208,12 @@ export async function routeMock(route, host) {
             label: "Apex Class",
             keyPrefix: "01p",
             layoutable: false
+          },
+          {
+            name: "Flow",
+            label: "Flow Version",
+            keyPrefix: "301",
+            layoutable: false
           }]
       });
       return true;
@@ -536,6 +542,20 @@ export async function routeMock(route, host) {
       }
 
       // Mock Flow versions query (flow-scanner: SELECT Id, VersionNumber, Status FROM Flow)
+      if (path.includes("/tooling/") && query.includes("from flow") && query.includes("masterlabel")) {
+        await fulfillSuccess(route, {
+          records: [{
+            Id: TEST_CONSTANTS.flowId,
+            MasterLabel: "RecordTrigger InspectorTest",
+            CreatedDate: "2023-06-19T10:15:45.000+0000",
+            LastModifiedDate: "2023-08-14T09:17:43.000+0000",
+            CreatedById: "005000000000001AAA",
+            LastModifiedById: "005000000000001AAA"
+          }]
+        });
+        return true;
+      }
+
       if (path.includes("/tooling/") && query.includes("from flow") && query.includes("versionnumber") && !query.includes("definition")) {
         await fulfillSuccess(route, {
           records: [
@@ -881,7 +901,8 @@ export async function routeMock(route, host) {
         {version: "64.0", label: "Summer '25"},
         {version: "65.0", label: "Winter '26"},
         {version: "66.0", label: "Spring '26"},
-        {version: "67.0", label: "Summer '26"}
+        {version: "67.0", label: "Summer '26"},
+        {version: "68.0", label: "Winter '27"}
       ]);
       return true;
     }

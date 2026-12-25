@@ -29,7 +29,7 @@ Nothing changes in your org until you review a job and confirm it.
 ## Open User Console
 
 | From | How |
-|---|---|
+| --- | --- |
 | The popup | Open Salesforce Inspector Reloaded on any Salesforce page. In the **Management** section, select **User Console (q)**. |
 | The keyboard | With the popup open, press **q**. |
 | A user | In the popup's **Users** tab, find a user, then select **Clone**, **Compare** or **Add access**. User Console opens with that user already filled in. |
@@ -45,9 +45,12 @@ To hide the button, go to the extension's **Options**, then **Show buttons**, an
 **Tabs:** **Create**, **Clone**, **Assign**, **Remove**, **Compare** and **Who has access**. Each tab keeps what you entered while you switch between them.
 
 **Settings panel:** on Create, Clone, Assign and Remove, the left side holds the job's settings, and the right side holds the users.
+
 - **Hide settings** above the left side gives the users table the full width. A bar with a one-line summary of the settings stays above the table; select **Show settings** to bring the panel back.
 - Each card on the left collapses when you click its title, and then shows a short summary, so you can close the cards you're done with.
 - On wide screens, the users list stays in view while you scroll the settings.
+
+**Leaving the page:** your browser asks you to confirm if you reload or close the tab while a job is running, or while Create or Clone has users that aren't created yet.
 
 **Action bar:** at the bottom of the screen, it summarizes the job and holds the **Review** button.
 
@@ -72,7 +75,7 @@ To hide the button, go to the extension's **Options**, then **Show buttons**, an
 ### The columns
 
 | Column | Required | Notes |
-|---|---|---|
+| --- | --- | --- |
 | First name | No | Fills in from emails like `prem.kumar@company.com`. |
 | Last name | Yes | Fills in the same way. |
 | Email | Yes | |
@@ -102,6 +105,7 @@ If a nickname you typed is taken, used twice in the list, or longer than 40 char
 **Required fields are added for you.** Fields your org marks as *Required* in their field definition appear in the **Add column** dialog with a *Required* badge, and as columns in the table.
 
 **How values work:**
+
 - **Add column:** add any other User field as a column, for example Department. The list shows every User field. Unavailable ones are greyed out and tagged **In table**, **Always active**, **Read-only** or **Not supported**.
 - **Profile and role:** add `Profile.Name` or `UserRole.Name` to pick a different profile or role by name for some users. `ProfileId` and `UserRoleId` are also available if you have record Ids. A row's value overrides the settings panel, and a name wins over an Id. Locale fields can be added the same way.
 - **Default value:** set an optional value for all users beneath each selected column in the dialog. Enter a value in an individual row only when it should be different.
@@ -137,7 +141,7 @@ Use this when new people need the same access as someone who already has it.
 4. Add the new people as in [Create new users](#create-new-users), then select **Review** and **Create**.
 
 | Settings group | Includes |
-|---|---|
+| --- | --- |
 | Feature licenses | Marketing User, Knowledge User, Service Cloud User and similar checkboxes |
 | Preferences | Personal, email and display preferences |
 | Job and manager | Title, department, division, company, manager, delegated approver, call center, currency |
@@ -145,6 +149,7 @@ Use this when new people need the same access as someone who already has it.
 | Other settings | Remaining standard fields that can be set on a new user |
 
 **Never copied:**
+
 - Names, email, username, alias and nickname
 - Federation ID, employee number, phone numbers, address and photo
 - Signature, "About me" and out-of-office message
@@ -174,6 +179,7 @@ Users keep everything they already have. Anything they already have is skipped a
 **For users you just created without an email:** in the results window, select **Send password reset emails**.
 
 **For any existing users:**
+
 1. Open the **Assign** tab and add the users.
 2. In **Login**, tick **Reset password and notify users**. You don't have to pick any access.
 3. Select **Review**, then **Send**.
@@ -197,6 +203,7 @@ Salesforce emails each user a link to set a new password, and their current pass
 3. Select **Review**. You'll see what each user loses, plus warnings for anything that would fail. Then confirm.
 
 **Built-in safety:**
+
 - **Your own user:** you can't freeze or deactivate yourself.
 - **Licenses still needed:** removing a permission set license fails while the user keeps a permission set that needs it. Review warns you about this.
 - **Order:** permission sets are removed before the licenses they depend on.
@@ -228,19 +235,20 @@ Undo shows what it will do first. It then reactivates users, restores their acce
 2. The first user is the **baseline**. Cells that differ from the baseline are highlighted. Select **Set as baseline** under another user to change it.
 3. Switch between views:
 
-| View | Shows |
-|---|---|
-| Access | Profile, role, license, active, frozen, manager, last login, and every permission set, group, queue and license |
-| User settings | Locale, preferences and other User fields |
-| System permissions | Permissions such as API Enabled or Modify All Data |
-| Object permissions | Access per object: **R** read, **C** create, **E** edit, **D** delete, **V** view all, **M** modify all |
-| Field permissions | Choose an object to see read and edit access per field |
+   | View | Shows |
+   | --- | --- |
+   | Access | Profile, role, license, active, frozen, manager, last login, and every permission set, group, queue and license |
+   | User settings | Locale, preferences and other User fields |
+   | System permissions | Permissions such as API Enabled or Modify All Data |
+   | Object permissions | Access per object: **R** read, **C** create, **E** edit, **D** delete, **V** view all, **M** modify all |
+   | Field permissions | Choose an object to see read and edit access per field |
 
 4. **Differences only** is on by default. Turn it off to see everything, and use **Filter rows** to search.
 
 **Hover a cell** in the permission views to see what grants it: the profile, a permission set or a permission set group.
 
 **Act on the differences:**
+
 - **Copy …'s access to others:** opens Assign with whatever the others are missing. Review it there before running.
 - **Clone …:** opens Clone with the baseline user.
 - **CSV:** downloads what you see.
@@ -257,6 +265,7 @@ Undo shows what it will do first. It then reactivates users, restores their acce
 4. Select **Find users**. **Active users only** is on by default.
 
 **The results:**
+
 - **Has:** with several items, shows which ones each user has.
 - **Granted by:** for permissions, shows which profile, permission set or group gives the access.
 - **Filter results:** narrows the list by name, username or profile.
@@ -264,7 +273,7 @@ Undo shows what it will do first. It then reactivates users, restores their acce
 Tick users, or the header box to select every visible row, then:
 
 | Action | What it does |
-|---|---|
+| --- | --- |
 | **Compare** | Opens Compare with the selected users (2 to 10). |
 | **Assign access** | Opens Assign with the selected users. |
 | **Remove** | Opens Remove with the selected users. When you searched for permission sets, groups, queues or licenses, they're already selected for removal. |
@@ -279,7 +288,7 @@ Tick users, or the header box to select every visible row, then:
 The **Access** card appears in Create, Clone, Assign and Remove. It has one section per kind of access; type in a section's search box to add items, and remove them with the **×** on each one.
 
 | Kind | Notes |
-|---|---|
+| --- | --- |
 | Permission sets | A **Session** badge means the set must be activated in a session to take effect. |
 | Permission set groups | A badge such as **Outdated** means the group needs recalculating. |
 | Permission set licenses | Shows how many seats are available. |
@@ -312,6 +321,7 @@ Templates are saved in your browser, for the org you're in. Items that no longer
 Every job shows a review first. You can't confirm it until every error is resolved.
 
 **Errors, which block the job:**
+
 - **No profile chosen**
 - **Row problems:** a missing last name, an invalid email, a username that isn't shaped like an email, an alias over 8 characters
 - **Duplicates:** the same username on more than one row, or a username already in the org
@@ -322,6 +332,7 @@ Every job shows a review first. You can't confirm it until every error is resolv
 - **Your permissions:** missing the Manage Users permission when creating users
 
 **Warnings, which you can still run with:**
+
 - **Some existing users won't fit:** a permission set needs a different user license than some of them have
 - **Groups and licenses:** a permission set group waiting to be recalculated, or an expired license
 - **Inactive users:** some of the selected users are inactive
@@ -348,7 +359,7 @@ When it's done:
 **Order of steps:**
 
 | Job | Order |
-|---|---|
+| --- | --- |
 | Create, Clone, Assign | Create users, assign permission set licenses, package licenses, permission sets, permission set groups, then add to public groups and queues. Password resets come last. |
 | Remove | Freeze, remove access (permission sets before licenses), then deactivate. |
 | Undo | Reactivate, restore access (licenses first), then unfreeze. |
@@ -360,7 +371,7 @@ When it's done:
 ## Permissions you need
 
 | To | You need |
-|---|---|
+| --- | --- |
 | Open the page | View Setup and Configuration, and API access |
 | Create, freeze or deactivate users, or reset passwords | Manage Users |
 | Assign or remove permission sets and groups | Assign Permission Sets |
@@ -390,7 +401,7 @@ The review warns you if something is missing.
 ## Troubleshooting
 
 | You see | What it means | What to do |
-|---|---|---|
+| --- | --- | --- |
 | `DUPLICATE_USERNAME` | The username is taken in another Salesforce org. | Change the username or the suffix, then review again. |
 | Not enough licenses | No seats are left for the license. | Free some seats, or create fewer users. |
 | `REQUIRED_FIELD_MISSING` or `FIELD_CUSTOM_VALIDATION_EXCEPTION` | A required field has no value. | Select **Add as column** in the results, fill it in, and review again. |

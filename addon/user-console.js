@@ -2763,6 +2763,15 @@ function prefillChanged(prev, next) {
   return next && next.nonce && (!prev || prev.nonce !== next.nonce);
 }
 
+// Tabs that hold work a reload would lose.
+const unsavedTabs = new Set();
+window.addEventListener("beforeunload", e => {
+  if ([...unsavedTabs].some(tab => tab.hasUnsavedWork())) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
 class NewUsersTab extends React.Component {
   constructor(props) {
     super(props);
@@ -2854,7 +2863,12 @@ class NewUsersTab extends React.Component {
     });
   }
 
+  hasUnsavedWork() {
+    return !!this.state.job?.running || this.state.rows.some(r => !r.userId && !isEmptyRow(r));
+  }
+
   componentDidMount() {
+    unsavedTabs.add(this);
     if (this.props.prefill) {
       if (this.props.org) {
         this.applyPrefill(this.props.prefill);
@@ -3642,7 +3656,12 @@ class AssignTab extends React.Component {
     };
   }
 
+  hasUnsavedWork() {
+    return !!this.state.job?.running;
+  }
+
   componentDidMount() {
+    unsavedTabs.add(this);
     if (this.props.prefill) {
       this.applyPrefill(this.props.prefill);
     }
@@ -3788,7 +3807,12 @@ class RemoveTab extends React.Component {
     };
   }
 
+  hasUnsavedWork() {
+    return !!this.state.job?.running;
+  }
+
   componentDidMount() {
+    unsavedTabs.add(this);
     if (this.props.prefill) {
       this.applyPrefill(this.props.prefill);
     }

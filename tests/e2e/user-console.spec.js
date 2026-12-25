@@ -2,17 +2,6 @@ import {test, expect} from "./fixtures";
 import {TEST_CONSTANTS, injectSessionData} from "./test-helpers";
 import {routeMock} from "./test-mock";
 
-/**
- * User Console E2E tests.
- *
- * User Console creates, assigns, removes, freezes and deactivates real users, so the page tests only run
- * against the mock (TEST_CONSTANTS.mockEnabled). Each test gets a small in-memory org: queries read from it
- * and writes change it, so multi-step flows (assign, remove, undo) behave as they would in a real org, and
- * the tests can check exactly what was sent to Salesforce.
- *
- * The popup tests at the end only read the popup and run in both modes.
- */
-
 const ID = {
   ada: "005000000000001AAA",
   bob: "005000000000002AAA",
@@ -538,6 +527,24 @@ test.describe("User Console", () => {
     for (const object of ["PermissionSetAssignment", "GroupMember"]) {
       expect(org.queries.filter(q => new RegExp(`FROM ${object}\\b`).test(q))).toHaveLength(1);
     }
+  });
+
+  test("Warn before leaving with users not yet created", async ({page, extensionId}) => {
+    await openUserConsole(page, extensionId);
+    const warns = () => page.evaluate(() => {
+      const event = new Event("beforeunload", {cancelable: true});
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(await warns()).toBe(false);
+
+    await cell(page, "Email").fill("ada.king@example.com");
+    expect(await warns()).toBe(true);
+
+    await cell(page, "Email").fill("");
+    await cell(page, "FirstName").fill("");
+    await cell(page, "LastName").fill("");
+    expect(await warns()).toBe(false);
   });
 
   test("Assign skips access a user already has", async ({page, extensionId}) => {

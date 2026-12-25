@@ -10,6 +10,47 @@ import Tooltip from "./components/Tooltip.js";
 import ColorPicker from "./components/ColorPicker.js";
 import {PageHeader} from "./components/PageHeader.js";
 
+function hasStoredEntries(storageKey) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(storageKey) || "[]");
+    return Array.isArray(parsed) && parsed.length > 0;
+  } catch {
+    return Boolean(localStorage.getItem(storageKey));
+  }
+}
+
+// Resized dropdown heights are saved next to the history; clearing the lists resets them too.
+function clearComboboxHeights() {
+  Object.keys(localStorage)
+    .filter(key => key.startsWith("sfirComboboxHeight_"))
+    .forEach(key => localStorage.removeItem(key));
+}
+
+function clearStorageListAction({storageKey, label, title, confirmMessage, toastMessage}) {
+  return {
+    label,
+    title: title || label,
+    disabled: () => !hasStoredEntries(storageKey),
+    onClick: (e, model, appRef) => {
+      e.preventDefault();
+      if (!confirm(confirmMessage)) {
+        return;
+      }
+      localStorage.removeItem(storageKey);
+      clearComboboxHeights();
+      if (appRef) {
+        appRef.setState({
+          showToast: true,
+          toastMessage,
+          toastVariant: "success",
+          toastTitle: "Success"
+        });
+        setTimeout(() => appRef.hideToast(), 3000);
+      }
+    }
+  };
+}
+
 class Model {
 
   constructor(sfHost) {
@@ -73,7 +114,6 @@ class OptionsTabSelector extends React.Component {
         tabTitle: "User Experience",
         content: [
           {option: ArrowButtonOption, props: {key: 1}},
-          {option: Option, props: {type: "toggle", title: "Inspect page - Show table borders", key: "displayInspectTableBorders"}},
           {option: Option, props: {type: "toggle", title: "Always open links in a new tab", key: "openLinksInNewTab", tooltip: "Enabling this option will prevent Lightning Navigation (faster loading) to be used"}},
           {option: Option, props: {type: "toggle", title: "Open Permission Set / Permission Set Group summary from shortcuts", key: "enablePermSetSummary"}},
           {option: MultiCheckboxButtonGroup,
@@ -245,8 +285,38 @@ class OptionsTabSelector extends React.Component {
           {option: Option, props: {type: "toggle", title: "Prevent line wrap in Data Export table cells", key: "preventLineWrapDataExport", default: true, tooltip: "When enabled, prevents text from wrapping in table cells (matches v1.27 behavior)"}},
           {option: Option, props: {type: "toggle", title: "Include formula fields from suggestion", key: "includeFormulaFieldsFromExportAutocomplete", default: true}},
           {option: Option, props: {type: "toggle", title: "Disable query input autofocus", key: "disableQueryInputAutoFocus"}},
-          {option: Option, props: {type: "number", title: "Number of queries stored in the history", key: "numberOfQueriesInHistory", default: 100, inputSize: "1"}},
-          {option: Option, props: {type: "number", title: "Number of saved queries", key: "numberOfQueriesSaved", default: 50, inputSize: "1"}},
+          {option: Option,
+            props: {
+              type: "number",
+              title: "Number of queries stored in the history",
+              key: "numberOfQueriesInHistory",
+              default: 100,
+              inputSize: "1",
+              actionButtonVariant: "neutral",
+              actionButton: clearStorageListAction({
+                storageKey: "insextQueryHistory",
+                label: "Clear Query History",
+                confirmMessage: "Are you sure you want to clear the query history?",
+                toastMessage: "Query history cleared successfully."
+              })
+            }
+          },
+          {option: Option,
+            props: {
+              type: "number",
+              title: "Number of saved queries",
+              key: "numberOfQueriesSaved",
+              default: 50,
+              inputSize: "1",
+              actionButtonVariant: "neutral",
+              actionButton: clearStorageListAction({
+                storageKey: "insextSavedQueryHistory",
+                label: "Clear Saved Queries",
+                confirmMessage: "Are you sure you want to remove all saved queries?",
+                toastMessage: "Saved queries cleared successfully."
+              })
+            }
+          },
           {option: Option, props: {type: "textarea", title: "Query Templates", key: "queryTemplates", inputSize: "6", placeholder: "SELECT Id FROM// SELECT Id FROM WHERE//SELECT Id FROM WHERE IN//SELECT Id FROM WHERE LIKE//SELECT Id FROM ORDER BY//SELECT ID FROM MYTEST__c//SELECT ID WHERE"}},
           {option: Option, props: {type: "toggle", title: "Auto-Fix Query Typos", key: "enableQueryTypoFix", default: false, tooltip: "Automatically cleans up typos (e.g., double or trailing commas) upon export"}},
           {option: Option, props: {type: "toggle", title: "Auto-Capitalize Query Keywords", key: "enableQueryAutoFormat", default: false, tooltip: "Automatically capitalizes SOQL and SOSL keywords upon export"}},
@@ -261,7 +331,8 @@ class OptionsTabSelector extends React.Component {
         content: [
           {option: Option, props: {type: "text", title: "Default batch size", key: "defaultBatchSize", placeholder: "200", inputSize: "1"}},
           {option: Option, props: {type: "text", title: "Default thread size", key: "defaultThreadSize", placeholder: "6", inputSize: "1"}},
-          {option: Option, props: {type: "toggle", title: "Grey Out Skipped Columns in Data Import", key: "greyOutSkippedColumns", tooltip: "Control if skipped columns are greyed out or not in data import"}}
+          {option: Option, props: {type: "toggle", title: "Grey Out Skipped Columns in Data Import", key: "greyOutSkippedColumns", tooltip: "Control if skipped columns are greyed out or not in data import"}},
+          {option: Option, props: {type: "toggle", title: "Show Paste Clipboard Button in Data Import", key: "showPasteClipboardButton", default: true, tooltip: "When enabled, shows a Paste button at the bottom right of the data input box in Data Import, which pastes the clipboard content into the import table."}}
         ]
       },
       {
@@ -457,6 +528,34 @@ class OptionsTabSelector extends React.Component {
                 {label: "Response Size", name: "responseSize", checked: true},
                 {label: "Response Duration", name: "responseDuration", checked: true}
               ]}
+          },
+          {option: Option,
+            props: {
+              type: "button",
+              title: "Request History",
+              key: "clearRestQueryHistory",
+              actionButtonVariant: "neutral",
+              actionButton: clearStorageListAction({
+                storageKey: "restQueryHistory",
+                label: "Clear Request History",
+                confirmMessage: "Are you sure you want to clear the request history?",
+                toastMessage: "Request history cleared successfully."
+              })
+            }
+          },
+          {option: Option,
+            props: {
+              type: "button",
+              title: "Saved Requests",
+              key: "clearRestSavedQueries",
+              actionButtonVariant: "neutral",
+              actionButton: clearStorageListAction({
+                storageKey: "restSavedQueryHistory",
+                label: "Clear Saved Requests",
+                confirmMessage: "Are you sure you want to remove all saved requests?",
+                toastMessage: "Saved requests cleared successfully."
+              })
+            }
           }
         ]
       },
@@ -464,6 +563,7 @@ class OptionsTabSelector extends React.Component {
         id: "show-all",
         tabTitle: "Show All",
         content: [
+          {option: Option, props: {type: "toggle", title: "Show table borders on Inspect page", key: "displayInspectTableBorders", tooltip: "When enabled, the tables on the Show all data page are displayed with row borders."}},
           {option: Option, props: {type: "toggle", title: "Enable Agentforce Helper for formula fields", key: "showAgentforceHelperInspect", default: true, tooltip: "When enabled, shows the 'Agentforce Helper' link in the field actions menu for calculated/formula fields."}},
           {option: Option, props: {type: "text", title: "Formula Helper Prompt Template Name", key: this.sfHost + "_formulaAgentForcePrompt", default: "FormulaHelper", tooltip: "Developer name of the prompt template to use for Formula Field Analysis in the Inspect page"}},
         ]
@@ -1078,8 +1178,13 @@ class Option extends React.Component {
             // appRef is passed to allow actionButton handlers to show toast notifications via appRef.setState()
             this.actionButton && h("div", {className: "slds-col"},
               h("button", {
+                type: "button",
                 className: `slds-button slds-button_${this.actionButtonVariant}`,
-                onClick: (e) => this.actionButton.onClick(e, this.props.model, this.props.appRef),
+                disabled: typeof this.actionButton.disabled === "function" ? this.actionButton.disabled() : Boolean(this.actionButton.disabled),
+                onClick: (e) => {
+                  this.actionButton.onClick(e, this.props.model, this.props.appRef);
+                  this.forceUpdate();
+                },
                 title: this.actionButton.title || "Action"
               }, this.actionButton.label || "Action")
             ),

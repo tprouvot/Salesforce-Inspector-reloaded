@@ -180,10 +180,10 @@ test.describe("REST Explore", () => {
     }, apiVersion);
 
     await page.goto(`chrome-extension://${extensionId}/rest-explore.html?host=${mockHost}`);
-    await page.waitForSelector("select.slds-select", {timeout: 1000});
+    await page.waitForSelector("#sfir-rest-method", {timeout: 2000});
 
     const endpointInput = page.locator('input[placeholder*="/services/data/v"]');
-    const methodSelect = page.locator('select.slds-select:has(option[value="GET"])');
+    const methodSelect = page.locator("#sfir-rest-method");
     const bodyInput = page.locator("textarea.slds-textarea");
     const saveBtn = page.getByRole("button", {name: "Save Query"});
     const sendBtn = page.getByRole("button", {name: "Send"});
@@ -234,7 +234,7 @@ test.describe("REST Explore", () => {
     await expect(options).toHaveCount(1);
     await expect(options.first().locator(".slds-badge_inverse")).toHaveText("Create Account");
     await options.first().click();
-    await expect(methodSelect).toHaveValue("POST");
+    await expect(methodSelect).toHaveAttribute("data-value", "POST");
     await expect(endpointInput).toHaveValue(`/services/data/v${apiVersion}/sobjects/Account/`);
     await expect(bodyInput).toHaveValue('{"Name":"Saved"}');
 
@@ -254,7 +254,7 @@ test.describe("REST Explore", () => {
     await endpointInput.fill("");
     await expect(saveBtn).toBeDisabled();
 
-    await methodSelect.selectOption("PATCH");
+    await selectComboboxOption(page, methodSelect, "PATCH");
     await endpointInput.fill(`/services/data/v${apiVersion}/sobjects/Account/001000000000001AAA`);
     await bodyInput.fill('{"Name":"Patched"}');
     await saveBtn.click();
@@ -266,7 +266,7 @@ test.describe("REST Explore", () => {
     await expect(toast.getByRole("heading", {name: "Saved"})).toBeVisible();
 
     // PATCH and DELETE on the same endpoint do not overwrite one another in Saved or History.
-    await methodSelect.selectOption("DELETE");
+    await selectComboboxOption(page, methodSelect, "DELETE");
     await bodyInput.fill("");
     await saveBtn.click();
     await expect(labelInput).toHaveValue("");
@@ -282,7 +282,7 @@ test.describe("REST Explore", () => {
     await expect(options).toHaveCount(1);
     await expect(options.first().locator(".sfir-combobox-delete")).toHaveCount(0);
     await options.first().click();
-    await expect(methodSelect).toHaveValue("GET");
+    await expect(methodSelect).toHaveAttribute("data-value", "GET");
     await expect(endpointInput).toHaveValue(`/services/data/v${apiVersion}/limits`);
   });
 
@@ -303,7 +303,7 @@ test.describe("REST Explore", () => {
       body: JSON.stringify({ok: true})
     }));
     await page.goto(`chrome-extension://${extensionId}/rest-explore.html?host=${mockHost}`);
-    await page.waitForSelector("select.slds-select", {timeout: 1000});
+    await page.waitForSelector("#sfir-rest-method", {timeout: 2000});
     const endpointInput = page.locator('input[placeholder*="/services/data/v"]');
 
     await endpointInput.fill(failing);
@@ -321,14 +321,14 @@ test.describe("REST Explore", () => {
 
   test("Request Source Scope Is Remembered", async ({page, extensionId}) => {
     await page.goto(`chrome-extension://${extensionId}/rest-explore.html?host=${mockHost}`);
-    await page.waitForSelector("select.slds-select", {timeout: 1000});
+    await page.waitForSelector("#sfir-rest-method", {timeout: 2000});
     await expect(page.getByRole("combobox", {name: "Search all"})).toBeVisible();
 
     await page.locator('label[for="sfir-query-source-templates"]').click();
     await expect(page.getByRole("combobox", {name: "Search templates"})).toBeVisible();
 
     await page.reload();
-    await page.waitForSelector("select.slds-select", {timeout: 1000});
+    await page.waitForSelector("#sfir-rest-method", {timeout: 2000});
     await expect(page.getByRole("combobox", {name: "Search templates"})).toBeVisible();
   });
 });

@@ -54,7 +54,10 @@ export class StorageHistory {
     this.storageKey = storageKey;
     this.max = max;
     this.options = {
+      // Filters what is read from storage. Kept lenient so entries stored by older versions still load.
       isValidEntry: (e) => typeof e === "object",
+      // Checked only on entries being added, so new entries can be held to a stricter rule.
+      isValidNewEntry: () => true,
       matchAdd: null,
       matchRemove: null,
       sortComparator: null,
@@ -84,6 +87,9 @@ export class StorageHistory {
   }
 
   add(entry) {
+    if (!this.options.isValidNewEntry(entry)) {
+      return false;
+    }
     let list = this._get();
     const match = this.options.matchAdd || ((e, ent) => e.key === ent.key);
     const idx = list.findIndex((e) => match(e, entry));
@@ -103,6 +109,8 @@ export class StorageHistory {
     }
     localStorage.setItem(this.storageKey, JSON.stringify(list));
     this.list = list;
+    // False when the entry was refused, or was the one trimmed off to respect the maximum
+    return list.includes(entry);
   }
 
   remove(entry) {
@@ -122,6 +130,17 @@ export class StorageHistory {
   clear() {
     localStorage.removeItem(this.storageKey);
     this.list = [];
+  }
+
+  // Reloads the list and calls onChange when another page (e.g. the Options page clearing the history)
+  // changes this key in localStorage, so an already open page does not keep showing stale entries.
+  watchExternalChanges(onChange) {
+    window.addEventListener("storage", (e) => {
+      if (e.storageArea === localStorage && (e.key === null || e.key === this.storageKey)) {
+        this._get();
+        onChange();
+      }
+    });
   }
 }
 

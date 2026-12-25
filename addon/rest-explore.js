@@ -3,15 +3,25 @@ import {sfConn, apiVersion} from "./inspector.js";
 /* global initButton */
 import {initScrollTable} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
-import {Combobox} from "./components/Combobox.js";
+import {QueryToolbar} from "./components/SldsCombobox.js";
+import {SaveQueryFlow, ToastController} from "./query-save-flow.js";
+import {renderRestItem, restDropdownEntries} from "./query-search-utils.js";
 import {UserInfoModel, createSpinForMethod, createChangeGuard, copyToClipboard, isOptionEnabled, StorageHistory, formatXml} from "./utils.js";
+
+function sameRestRequest(a, b) {
+  return a.endpoint === b.endpoint && (a.method || "GET").toUpperCase() === (b.method || "GET").toUpperCase();
+}
 
 function createRestQueryHistory(storageKey, max) {
   const isSaved = storageKey === "restSavedQueryHistory";
   return new StorageHistory(storageKey, max, {
-    isValidEntry: (e) => typeof e === "object",
-    matchAdd: (e, ent) => e.endpoint === ent.endpoint,
-    matchRemove: (e, ent) => e.endpoint === ent.endpoint,
+    isValidNewEntry: (e) => typeof e === "object" && e !== null && typeof e.endpoint === "string" && e.endpoint.trim().length > 0,
+    matchAdd: isSaved
+      ? (e, ent) => sameRestRequest(e, ent) && (e.label || "") === (ent.label || "")
+      : sameRestRequest,
+    matchRemove: isSaved
+      ? (e, ent) => (e.key && ent.key ? e.key === ent.key : sameRestRequest(e, ent) && (e.label || "") === (ent.label || ""))
+      : sameRestRequest,
     sortComparator: isSaved ? (a, b) => (a.endpoint > b.endpoint ? 1 : b.endpoint > a.endpoint ? -1 : 0) : null,
     addToFront: true
   });
@@ -33,10 +43,11 @@ class Model {
     this.exportError = null;
     this.exportedData = null;
     this.queryHistory = createRestQueryHistory("restQueryHistory", 100);
-    this.selectedHistoryEntry = null;
     this.savedHistory = createRestQueryHistory("restSavedQueryHistory", 50);
-    this.selectedSavedEntry = null;
-    this.expandSavedOptions = false;
+    // The Options page can clear these lists while this page is open
+    this.queryHistory.watchExternalChanges(() => this.didUpdate());
+    this.savedHistory.watchExternalChanges(() => this.didUpdate());
+    this.toaster = new ToastController(() => this.didUpdate());
     this.startTime = null;
     this.totalTime = 0;
     this.autocompleteState = "";
@@ -47,20 +58,21 @@ class Model {
     this.responseCounter = 0;
     this.canSendRequest = true;
     this.resultClass = "neutral";
-    this.request = {endpoint: "", method: "get", body: "", headers: ""};
+    this.request = {endpoint: "", method: "GET", body: "", headers: ""};
     this.showHeadersEditor = false;
     this.apiList;
     this.filteredApiList;
     this.displayOptions = JSON.parse(localStorage.getItem("restExploreDisplayOptions") || "[]");
-    this.requestTemplates = localStorage.getItem("requestTemplates") ? this.requestTemplates = localStorage.getItem("requestTemplates").split("//") : [
-      {key: "getLimit", endpoint: `/services/data/v${apiVersion}/limits`, method: "GET", body: ""},
-      {key: "executeApex", endpoint: `/services/data/v${apiVersion}/tooling/executeAnonymous/?anonymousBody=System.debug(LoggingLevel.INFO, 'Executing apex example');`, method: "GET", body: ""},
-      {key: "getAccount", endpoint: `/services/data/v${apiVersion}/query/?q=SELECT+Id,Name+FROM+Account+LIMIT+1`, method: "GET", body: ""},
-      {key: "createAccount", endpoint: `/services/data/v${apiVersion}/sobjects/Account/`, method: "POST", body: '{  \n"Name" : "SFIR",\n"Industry" : "Chrome Extension"\n}'},
-      {key: "updateAccount", endpoint: `/services/data/v${apiVersion}/sobjects/Account/001XXXXXXX`, method: "PATCH", body: '{  \n"Name" : "SFIR Updated"\n}'},
-      {key: "deleteccount", endpoint: `/services/data/v${apiVersion}/sobjects/Account/001XXXXXXX`, method: "DELETE", body: ""}
-    ];
-    this.selectedTemplate = "";
+    this.requestTemplates = localStorage.getItem("requestTemplates")
+      ? localStorage.getItem("requestTemplates").split("//").filter(Boolean).map((tpl, idx) => ({key: `tpl-${idx}`, endpoint: tpl.trim(), method: "GET", body: ""}))
+      : [
+        {key: "getLimit", endpoint: `/services/data/v${apiVersion}/limits`, method: "GET", body: ""},
+        {key: "executeApex", endpoint: `/services/data/v${apiVersion}/tooling/executeAnonymous/?anonymousBody=System.debug(LoggingLevel.INFO, 'Executing apex example');`, method: "GET", body: ""},
+        {key: "getAccount", endpoint: `/services/data/v${apiVersion}/query/?q=SELECT+Id,Name+FROM+Account+LIMIT+1`, method: "GET", body: ""},
+        {key: "createAccount", endpoint: `/services/data/v${apiVersion}/sobjects/Account/`, method: "POST", body: '{  \n"Name" : "SFIR",\n"Industry" : "Chrome Extension"\n}'},
+        {key: "updateAccount", endpoint: `/services/data/v${apiVersion}/sobjects/Account/001XXXXXXX`, method: "PATCH", body: '{  \n"Name" : "SFIR Updated"\n}'},
+        {key: "deleteccount", endpoint: `/services/data/v${apiVersion}/sobjects/Account/001XXXXXXX`, method: "DELETE", body: ""}
+      ];
 
     // Initialize spinFor method
     this.spinFor = createSpinForMethod(this);
@@ -73,12 +85,12 @@ class Model {
 
     if (args.has("endpoint") && args.has("method")) {
       this.request.endpoint = args.get("endpoint");
-      this.request.method = args.get("method");
+      this.request.method = args.get("method").toUpperCase();
     } else if (this.queryHistory.list[0]) {
-      this.request = this.queryHistory.list[0];
+      this.request = {...this.queryHistory.list[0], method: (this.queryHistory.list[0].method || "GET").toUpperCase()};
       this.didUpdate();
     } else {
-      this.request = this.requestTemplates[0];
+      this.request = {...this.requestTemplates[0]};
     }
 
     this.spinFor(sfConn.rest(`/services/data/v${apiVersion}/`, {})
@@ -109,9 +121,6 @@ class Model {
   }
   setQueryName(value) {
     this.queryName = value;
-  }
-  toggleSavedOptions() {
-    this.expandSavedOptions = !this.expandSavedOptions;
   }
   toggleHeadersEditor() {
     this.showHeadersEditor = !this.showHeadersEditor;
@@ -155,41 +164,29 @@ class Model {
     args.set("objectType", this.autocompleteResults.sobjectName);
     return "inspect.html?" + args;
   }
-  clearHistory() {
-    this.queryHistory.clear();
-  }
   copyAsJson() {
     copyToClipboard(this.apiResponse.value, null, "  ");
   }
   clear() {
     this.apiResponse.value = "";
   }
-  selectSavedEntry() {
-    let delimiter = ":";
-    if (this.selectedSavedEntry != null) {
-      let queryStr = "";
-      if (this.selectedSavedEntry.query.includes(delimiter)) {
-        let query = this.selectedSavedEntry.query.split(delimiter);
-        this.queryName = query[0];
-        queryStr = this.selectedSavedEntry.query.substring(this.selectedSavedEntry.query.indexOf(delimiter) + 1);
-      } else {
-        queryStr = this.selectedSavedEntry.query;
-      }
-      this.request.endpoint = queryStr;
-      this.queryAutocompleteHandler();
-      this.selectedSavedEntry = null;
-    }
-  }
-  clearSavedHistory() {
-    this.savedHistory.clear();
-  }
   addToHistory() {
-    this.request.key = Date.now();
-    this.request.label = this.queryName ? this.queryName : "";
-    this.savedHistory.add(this.request);
-  }
-  removeFromHistory() {
-    this.savedHistory.remove(this.request);
+    const endpoint = this.request.endpoint?.trim();
+    if (!endpoint) {
+      return false;
+    }
+    const entry = {
+      ...this.request,
+      endpoint,
+      method: (this.request.method || "GET").toUpperCase(),
+      key: Date.now(),
+      label: this.queryName || ""
+    };
+    if (!this.savedHistory.add(entry)) {
+      return false;
+    }
+    this.queryName = "";
+    return true;
   }
   /**
    * Notify React that we changed something, so it will rerender the view.
@@ -219,6 +216,8 @@ class Model {
     // This enables dynamic format detection based on Content-Type header
     let responseType = this.request.endpoint.startsWith("/services/async/") ? "xml" : "";
     this.request.method = this.request.method.toUpperCase();
+    // Snapshot what is sent, so edits made while the request is in flight do not end up in the history.
+    const sentRequest = {...this.request, key: Date.now()};
     const customHeaders = this.parseHeaders(this.request.headers);
     this.spinFor(sfConn.rest(this.request.endpoint, {method: this.request.method, api, responseType, body: this.request.body, bodyType: "raw", headers: customHeaders, progressHandler: this.autocompleteProgress, useCache: false}, true)
       .catch(err => {
@@ -235,15 +234,18 @@ class Model {
         return null;
       })
       .then((result) => {
-        //generate key with timestamp
         if (shouldCalculateDuration) {
           this.totalTime = performance.now() - this.startTime;
         }
-        this.request.key = Date.now();
-        this.queryHistory.add(this.request);
         if (!result) {
-          model.didUpdate();
+          // Failed or aborted requests are not kept in the history.
+          this.didUpdate();
           return;
+        }
+        // With rawResponse every HTTP status comes back as a result, so error statuses (and 0 for a network
+        // failure) are shown but, like failed requests, not kept in the history.
+        if (result.status >= 200 && result.status < 400) {
+          this.queryHistory.add(sentRequest);
         }
         this.parseResponse(result, "Success");
         this.canSendRequest = true;
@@ -384,108 +386,84 @@ let h = React.createElement;
 class App extends React.Component {
   constructor(props) {
     super(props);
-    this.onSelectHistoryEntry = this.onSelectHistoryEntry.bind(this);
-    this.onSelectRequestTemplate = this.onSelectRequestTemplate.bind(this);
+    this.state = {
+      isSaveModalOpen: false
+    };
     this.onSelectQueryMethod = this.onSelectQueryMethod.bind(this);
-    this.onClearHistory = this.onClearHistory.bind(this);
-    this.onSelectSavedEntry = this.onSelectSavedEntry.bind(this);
-    this.onAddToHistory = this.onAddToHistory.bind(this);
-    this.onRemoveFromHistory = this.onRemoveFromHistory.bind(this);
-    this.onClearSavedHistory = this.onClearSavedHistory.bind(this);
-    this.onToggleSavedOptions = this.onToggleSavedOptions.bind(this);
+    this.saveFlow = new SaveQueryFlow(this, {noun: "request", isEmpty: model => !model.request.endpoint?.trim()});
     this.onSend = this.onSend.bind(this);
     this.onCopyAsJson = this.onCopyAsJson.bind(this);
     this.onClearResponse = this.onClearResponse.bind(this);
     this.onUpdateBody = this.onUpdateBody.bind(this);
-    this.onSetQueryName = this.onSetQueryName.bind(this);
     this.onSetEndpoint = this.onSetEndpoint.bind(this);
     this.onToggleHeadersEditor = this.onToggleHeadersEditor.bind(this);
     this.onUpdateHeaders = this.onUpdateHeaders.bind(this);
     this.highlightGuard = createChangeGuard();
   }
-  onSelectEntry(val, list) {
+  applyRestEntry(selectedRequest, {restoreLabel = false} = {}) {
+    if (!selectedRequest) {
+      return;
+    }
     let {model} = this.props;
-    const selectedRequest = list.find(template => template.key.toString() === val);
-    if (!selectedRequest) return;
     // Preserve headers editor state and headers if they exist
     const currentHeaders = model.request.headers || "";
     const showHeadersEditor = model.showHeadersEditor;
-    model.request = selectedRequest;
-    // Restore headers if they were set, otherwise initialize empty
+    model.request = {
+      ...selectedRequest,
+      method: (selectedRequest.method || "GET").toUpperCase(),
+      body: selectedRequest.body || ""
+    };
     if (!model.request.headers) {
-      model.request.headers = currentHeaders || "";
+      model.request.headers = currentHeaders;
     }
     model.showHeadersEditor = showHeadersEditor;
+    model.queryName = restoreLabel ? (selectedRequest.label || "") : "";
     this.refs.endpoint.value = model.request.endpoint;
+    this.canSendRequest();
     this.resetRequest(model);
-    model.didUpdate();
-    if (this.refs.endpoint) {
-      this.refs.endpoint.focus();
-    }
-  }
-  onSelectHistoryEntry(val) {
-    let {model} = this.props;
-    this.onSelectEntry(val, model.queryHistory.list);
-  }
-  onSelectRequestTemplate(val) {
-    let {model} = this.props;
-    this.onSelectEntry(val, model.requestTemplates);
-  }
-  onSelectSavedEntry(val) {
-    let {model} = this.props;
-    this.onSelectEntry(val, model.savedHistory.list);
   }
   resetRequest(model) {
     model.apiResponse = "";
     model.responseCounter++;
     model.didUpdate();
   }
-  onSelectQueryMethod(val) {
+  onSelectQueryMethod(e) {
     let {model} = this.props;
-    model.request.method = val;
+    model.request.method = e.target.value;
     this.canSendRequest();
     model.didUpdate();
   }
-  onClearHistory(e) {
-    e.preventDefault();
-    let r = confirm("Are you sure you want to clear the query history?");
-    if (r == true) {
-      let {model} = this.props;
-      model.clearHistory();
-      model.didUpdate();
-    }
-  }
-  onAddToHistory(e) {
-    e.preventDefault();
+  querySources() {
     let {model} = this.props;
-    model.addToHistory();
-    model.didUpdate();
-  }
-  onRemoveFromHistory(e) {
-    e.preventDefault();
-    let r = confirm("Are you sure you want to remove this saved query?");
-    let {model} = this.props;
-    if (r == true) {
-      model.removeFromHistory();
-    }
-    model.toggleSavedOptions();
-    model.didUpdate();
-  }
-  onClearSavedHistory(e) {
-    e.preventDefault();
-    let r = confirm("Are you sure you want to remove all saved queries?");
-    let {model} = this.props;
-    if (r == true) {
-      model.clearSavedHistory();
-    }
-    model.toggleSavedOptions();
-    model.didUpdate();
-  }
-  onToggleSavedOptions(e) {
-    e.preventDefault();
-    let {model} = this.props;
-    model.toggleSavedOptions();
-    model.didUpdate();
+    return [
+      {
+        id: "history",
+        label: "History",
+        entries: model.queryHistory.list,
+        getResults: restDropdownEntries,
+        renderEntry: (entry, searchValue) => renderRestItem({...entry, label: null}, searchValue),
+        select: (entry) => this.applyRestEntry(entry),
+        remove: this.saveFlow.deleteHistory
+      },
+      {
+        id: "saved",
+        label: "Saved",
+        entries: model.savedHistory.list,
+        getResults: restDropdownEntries,
+        renderEntry: (entry, searchValue) => renderRestItem(entry, searchValue),
+        select: (entry) => this.applyRestEntry(entry, {restoreLabel: true}),
+        remove: this.saveFlow.deleteSaved
+      },
+      {
+        id: "templates",
+        label: "Templates",
+        entries: model.requestTemplates,
+        getResults: restDropdownEntries,
+        renderEntry: (entry, searchValue) => renderRestItem({...entry, label: null}, searchValue),
+        select: (entry) => this.applyRestEntry(entry),
+        remove: null
+      }
+    ];
   }
   onSend() {
     let {model} = this.props;
@@ -508,17 +486,12 @@ class App extends React.Component {
     this.canSendRequest();
     model.didUpdate();
   }
-  onSetQueryName(e) {
-    let {model} = this.props;
-    model.setQueryName(e.target.value);
-    model.didUpdate();
-  }
   onSetEndpoint(e) {
     let {model} = this.props;
     model.request.endpoint = e.target.value;
     //replace current endpoint with latest on the have the autocomplete works for all api versions
     let updatedApiEndpoint = e.target.value.replace(/\/data\/v\d+\.0\//, `/data/v${apiVersion}/`);
-    model.filteredApiList = model.apiList.filter(api => api.endpoint.toLowerCase().includes(updatedApiEndpoint.toLowerCase()));
+    model.filteredApiList = model.apiList?.filter(api => api.endpoint.toLowerCase().includes(updatedApiEndpoint.toLowerCase()));
     model.didUpdate();
   }
   onToggleHeadersEditor() {
@@ -592,11 +565,9 @@ class App extends React.Component {
     // Investigate if we can use the IntersectionObserver API here instead, once it is available.
     //this.scrollTable.viewportChange();
   }
-  toggleQueryMoreMenu(event) {
-    this.refs.buttonQueryMenu?.classList.toggle("slds-is-open");
-  }
   render() {
     let {model} = this.props;
+    const isEndpointEmpty = !model.request.endpoint?.trim();
     return h("div", {},
       h(PageHeader, {
         pageTitle: "REST Explorer",
@@ -606,6 +577,7 @@ class App extends React.Component {
         spinnerCount: model.spinnerCount,
         ...model.userInfoModel.getProps()
       }),
+      this.saveFlow.render(),
       h(
         "div",
         {
@@ -614,125 +586,40 @@ class App extends React.Component {
         // Request card (not flexible)
         h("div", {className: "slds-card slds-m-around_medium"},
           h("div", {className: "slds-card__body slds-card__body_inner"},
-            h("div", {className: "slds-card__header slds-grid slds-grid_vertical-align-center"},
-              h("header", {className: "slds-media slds-media_center slds-has-flexi-truncate"},
-                h("div", {className: "slds-media__body"},
-                  h("h3", {className: " slds-card__header-title"}, "Request"),
-                ),
-                h("div", {},
-                  h("div", {className: "slds-form-element__control"},
-                    h("div", {className: "slds-grid slds-grid_align-end slds-gutters_xx-small"},
-                      h("div", {className: "slds-col", style: {minWidth: "150px", maxWidth: "300px"}},
-                        h(Combobox, {
-                          id: "sfir-rest-templates",
-                          placeholder: "Templates",
-                          value: "",
-                          isSearchable: true,
-                          clearOnSelect: true,
-                          dropdownWidth: "700px",
-                          dropdownHeight: "600px",
-                          showCheckmark: false,
-                          options: model.requestTemplates.map(req => ({ value: req.key.toString(), label: req.method + " " + req.endpoint })),
-                          onChange: this.onSelectRequestTemplate
-                        })
-                      ),
-                      h("div", {className: "slds-col", style: {minWidth: "150px", maxWidth: "300px"}},
-                        h(Combobox, {
-                          id: "sfir-rest-history",
-                          placeholder: "History",
-                          value: "",
-                          isSearchable: true,
-                          clearOnSelect: true,
-                          dropdownWidth: "700px",
-                          dropdownHeight: "600px",
-                          showCheckmark: false,
-                          options: model.queryHistory.list.map(q => ({ value: q.key.toString(), label: q.method + " " + q.endpoint })),
-                          onChange: this.onSelectHistoryEntry
-                        })
-                      ),
-                      h("div", {className: "slds-col slds-grow-none slds-p-right_x-large"},
-                        h("button", {className: "slds-button slds-button_neutral", onClick: this.onClearHistory, title: "Clear Request History"}, "Clear")
-                      ),
-                      h("div", {className: "slds-col", style: {minWidth: "150px", maxWidth: "300px"}},
-                        h(Combobox, {
-                          id: "sfir-rest-saved",
-                          placeholder: "Saved",
-                          value: "",
-                          isSearchable: true,
-                          clearOnSelect: true,
-                          dropdownWidth: "500px",
-                          dropdownHeight: "600px",
-                          showCheckmark: false,
-                          options: model.savedHistory.list.map(q => ({ value: q.key.toString(), label: (q.label ? q.label + " " : "") + q.method + " " + q.endpoint })),
-                          onChange: this.onSelectSavedEntry
-                        })
-                      ),
-                      h("div", {className: "slds-col", style: {minWidth: "150px", maxWidth: "300px"}},
-                        h("div", {className: "slds-form-element__control slds-input-has-icon slds-input-has-icon_left"},
-                          h("svg", {className: "slds-icon slds-input__icon slds-input__icon_left slds-icon-text-default", "aria-hidden": "true"},
-                            h("use", {xlinkHref: "symbols.svg#save"})
-                          ),
-                          h("input", {className: "slds-input", placeholder: "Query Label", value: model.queryName, onInput: this.onSetQueryName})
-                        )
-                      ),
-                      h("div", {className: "slds-col slds-grow-none slds-p-left_xx-small"},
-                        h("div", {className: "slds-button-group", role: "group"},
-                          h("button", {
-                            className: "slds-button slds-button_neutral",
-                            onClick: this.onAddToHistory,
-                            style: {whiteSpace: "nowrap"}
-                          }, "Save Query"),
-                          h("div", {ref: "buttonQueryMenu", className: "slds-dropdown-trigger slds-dropdown-trigger_click slds-button_last", onClick: (event) => event.currentTarget.classList.toggle("slds-is-open")},
-                            h("button", {className: "slds-button slds-button_icon slds-button_icon-border-filled"},
-                              h("svg", {className: "slds-button__icon", "aria-hidden": "true"},
-                                h("use", {xlinkHref: "symbols.svg#down"})
-                              )
-                            ),
-                            h("div", {className: "slds-dropdown slds-dropdown_right slds-dropdown_actions"},
-                              h("ul", {className: "slds-dropdown__list", role: "menu"},
-                                h("li", {className: "slds-dropdown__item", role: "presentation"},
-                                  h("a", {href: "#", role: "menuitem", tabIndex: "0", target: "_blank"},
-                                    h("span", {onClick: this.onRemoveFromHistory, title: "Remove query from saved history"}, "Remove Saved Query")
-                                  )
-                                ),
-                                h("li", {className: "slds-dropdown__item", role: "presentation"},
-                                  h("a", {href: "#", role: "menuitem", tabIndex: "0", target: "_blank"},
-                                    h("span", {onClick: this.onClearSavedHistory, title: "Clear Saved Queries"}, "Clear Saved Queries")
-                                  )
-                                )
-                              )
-                            )
-                          )
-                        )
-                      )
-                    )
-                  ),
-                )
-              )
+            h("div", {className: "slds-card__header slds-grid slds-grid_vertical-align-center slds-wrap"},
+              h("h3", {className: "slds-card__header-title slds-m-vertical_xx-small slds-m-right_small"}, "Request"),
+              h(QueryToolbar, {
+                storageKey: "queryToolbarSourceRestExplorer",
+                sources: this.querySources()
+              })
             ),
             h("div", {className: "slds-card__body slds-card__body_inner"},
               h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
                 h("div", {className: "slds-size_1-of-12 slds-p-right_xx-small"},
-                  h(Combobox, {
-                    id: "sfir-rest-method",
-                    value: model.request.method,
-                    options: [
-                      {value: "GET", label: "GET"},
-                      {value: "POST", label: "POST"},
-                      {value: "PUT", label: "PUT"},
-                      {value: "PATCH", label: "PATCH"},
-                      {value: "DELETE", label: "DELETE"}
-                    ],
-                    onChange: this.onSelectQueryMethod
-                  })
+                  h("div", {className: "slds-form-element"},
+                    h("div", {className: "slds-form-element__control"},
+                      h("div", {className: "slds-select_container"},
+                        h("select", {className: "slds-select", value: model.request.method, onChange: this.onSelectQueryMethod},
+                          h("option", {key: "get", value: "GET"}, "GET"),
+                          h("option", {key: "post", value: "POST"}, "POST"),
+                          h("option", {key: "put", value: "PUT"}, "PUT"),
+                          h("option", {key: "patch", value: "PATCH"}, "PATCH"),
+                          h("option", {key: "delete", value: "DELETE"}, "DELETE")
+                        )
+                      )
+                    )
+                  )
                 ),
                 h("div", {className: "slds-col sfir-full-width slds-p-horizontal_xx-small"},
                   h("input", {ref: "endpoint", className: "slds-input", type: "default", placeholder: "/services/data/v" + apiVersion, onChange: this.onSetEndpoint})
                 ),
-                h("div", {className: "slds-col slds-text-align_right slds-p-left_xx-small"},
+                h("div", {className: "slds-col slds-no-flex slds-text-align_right slds-p-left_xx-small"},
                   h("div", {className: "slds-grid slds-grid_vertical-align-center slds-grid_align-end slds-gutters_xx-small"},
                     h("div", {className: "slds-col"},
                       h("button", {className: "slds-button slds-button_neutral slds-button_small", onClick: this.onToggleHeadersEditor, title: model.showHeadersEditor ? "Hide Headers" : "Show Headers"}, "Headers")
+                    ),
+                    h("div", {className: "slds-col"},
+                      h("button", {type: "button", className: "slds-button slds-button_neutral slds-button_small", disabled: isEndpointEmpty, onClick: this.saveFlow.open, title: "Add query to saved history"}, "Save Query")
                     ),
                     h("div", {className: "slds-col"},
                       h("button", {tabIndex: 1, disabled: !model.canSendRequest, onClick: this.onSend, title: "Ctrl+Enter / F5", className: "slds-button slds-button_brand slds-button_small"}, "Send")

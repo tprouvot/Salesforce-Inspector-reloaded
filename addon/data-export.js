@@ -1,14 +1,22 @@
 /* global React ReactDOM */
 import {sfConn, apiVersion} from "./inspector.js";
-import {getLinkTarget, nullToEmptyString, isOptionEnabled, PromptTemplate, Constants, UserInfoModel, createSpinForMethod, copyToClipboard, downloadCsvFile, StorageHistory} from "./utils.js";
+import {getLinkTarget, nullToEmptyString, isOptionEnabled, PromptTemplate, Constants, UserInfoModel, createSpinForMethod, createChangeGuard, copyToClipboard, downloadCsvFile, StorageHistory} from "./utils.js";
 /* global initButton */
 import {Enumerable, DescribeInfo, initScrollTable, s} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
+import {QueryToolbar} from "./components/SldsCombobox.js";
+import {SaveQueryFlow, ToastController} from "./query-save-flow.js";
+import {dropdownEntries, isGraphqlQuery, queryLanguage, renderHighlightedText, renderQueryItem, splitSavedQuery} from "./query-search-utils.js";
+
+// Prism re-tokenizes and rewrites the whole highlight layer on every keystroke. Past this length the
+// cost (mostly the innerHTML write/layout, not the tokenizing itself) makes typing feel unresponsive,
+// so we fall back to plain (uncolored) text instead of colorizing on every keystroke.
+const MAX_HIGHLIGHT_LENGTH = 100000;
 
 function createQueryHistory(storageKey, max) {
   const isSaved = storageKey === "insextSavedQueryHistory";
   return new StorageHistory(storageKey, max, {
-    isValidEntry: (e) => typeof e === "object",
+    isValidNewEntry: (e) => typeof e === "object" && e !== null && typeof e.query === "string" && e.query.trim().length > 0,
     matchAdd: (e, ent) => e.query === ent.query && e.useToolingApi === ent.useToolingApi,
     matchRemove: (e, ent) => e.query === ent.query && e.useToolingApi === ent.useToolingApi,
     sortComparator: isSaved ? (a, b) => (a.query > b.query ? 1 : b.query > a.query ? -1 : 0) : null,
@@ -54,8 +62,12 @@ class Model {
     let savedNb = localStorage.getItem("numberOfQueriesSaved");
     this.savedHistory = createQueryHistory("insextSavedQueryHistory", savedNb ? savedNb : 50);
     this.selectedSavedEntry = null;
+    // The Options page can clear these lists while this page is open
+    this.queryHistory.watchExternalChanges(() => this.didUpdate());
+    this.savedHistory.watchExternalChanges(() => this.didUpdate());
+    this.toaster = new ToastController(() => this.didUpdate());
+    this.showAutocomplete = false;
     this.expandAutocomplete = false;
-    this.expandSavedOptions = false;
     this.resultsFilter = "";
     this.displayPerformance = localStorage.getItem("displayQueryPerformance") !== "false"; // default to true
     this.performancePoints = [];
@@ -131,10 +143,12 @@ class Model {
       method = "queryAll";
     } else if (this.queryInput.value.toLowerCase().startsWith("find")){
       method = "search";
-    } else if (this.queryInput.value.trim().startsWith("{")){
+    } else if (isGraphqlQuery(query)){
       method = "graphql";
       queryParams = "";
-      params = {...baseParams, method: "POST", body: {"query": "query objects " + query}};
+      // The "{ ... }" shorthand of the query templates gets an operation name, a full "query accounts { ... }" is sent as is
+      const operation = query.trimStart().startsWith("{") ? "query objects " + query : query;
+      params = {...baseParams, method: "POST", body: {"query": operation}};
     } else {
       method = "query";
     }
@@ -149,6 +163,7 @@ class Model {
     this.queryInput = queryInput;
     queryInput.value = this.initialQuery;
     this.initialQuery = null;
+    this.queryAutocompleteHandler();
   }
   toggleHelp() {
     this.showHelp = !this.showHelp;
@@ -156,11 +171,18 @@ class Model {
   toggleAI() {
     this.showAI = !this.showAI;
   }
-  toggleExpand() {
-    this.expandAutocomplete = !this.expandAutocomplete;
+  hideAutocomplete() {
+    this.showAutocomplete = false;
+    this.expandAutocomplete = false;
   }
-  toggleSavedOptions() {
-    this.expandSavedOptions = !this.expandSavedOptions;
+  toggleExpand() {
+    if (!this.showAutocomplete) {
+      this.showAutocomplete = true;
+      this.expandAutocomplete = true;
+      this.queryAutocompleteHandler();
+    } else {
+      this.expandAutocomplete = !this.expandAutocomplete;
+    }
   }
   showDescribeUrl() {
     let args = new URLSearchParams();
@@ -173,14 +195,19 @@ class Model {
   }
   selectHistoryEntry() {
     if (this.selectedHistoryEntry != null) {
+      this.queryName = "";
       this.queryInput.value = this.selectedHistoryEntry.query;
       this.queryTooling = this.selectedHistoryEntry.useToolingApi;
+      this.hideAutocomplete();
       this.queryAutocompleteHandler();
       this.selectedHistoryEntry = null;
     }
   }
   selectQueryTemplate() {
+    this.queryName = "";
     this.queryInput.value = this.selectedQueryTemplate.trimStart();
+    this.hideAutocomplete();
+    this.queryAutocompleteHandler();
     this.queryInput.focus();
     let indexPos = this.queryInput.value.toLowerCase().indexOf("from ");
     if (indexPos !== -1) {
@@ -224,34 +251,27 @@ class Model {
     }
     return {text: `${batchCount}${this.totalTime.toFixed(1)}ms`, batchStats};
   }
-  clearHistory() {
-    this.queryHistory.clear();
-  }
   selectSavedEntry() {
-    let delimiter = ":";
     if (this.selectedSavedEntry != null) {
-      let queryStr = "";
-      if (this.selectedSavedEntry.query.includes(delimiter) && (this.selectedSavedEntry.query.toLowerCase().indexOf(":select") >= 0 || this.selectedSavedEntry.query.toLowerCase().indexOf(":find") >= 0)) {
-        let query = this.selectedSavedEntry.query.split(delimiter);
-        this.queryName = query[0];
-        queryStr = this.selectedSavedEntry.query.substring(this.selectedSavedEntry.query.indexOf(delimiter) + 1);
-      } else {
-        queryStr = this.selectedSavedEntry.query;
-      }
-      this.queryInput.value = queryStr;
+      const {label, query} = splitSavedQuery(this.selectedSavedEntry.query);
+      this.queryName = label ?? "";
+      this.queryInput.value = query;
       this.queryTooling = this.selectedSavedEntry.useToolingApi;
+      this.hideAutocomplete();
       this.queryAutocompleteHandler();
       this.selectedSavedEntry = null;
     }
   }
-  clearSavedHistory() {
-    this.savedHistory.clear();
-  }
   addToHistory() {
-    this.savedHistory.add({query: this.getQueryToSave(), useToolingApi: this.queryTooling});
-  }
-  removeFromHistory() {
-    this.savedHistory.remove({query: this.getQueryToSave(), useToolingApi: this.queryTooling});
+    if (!this.queryInput?.value.trim()) {
+      return false;
+    }
+    const entry = {query: this.getQueryToSave(), useToolingApi: this.queryTooling};
+    if (!this.savedHistory.add(entry)) {
+      return false;
+    }
+    this.queryName = "";
+    return true;
   }
   getQueryToSave() {
     return this.queryName != "" ? this.queryName + ":" + this.queryInput.value.trim() : this.queryInput.value.trim();
@@ -275,7 +295,11 @@ class Model {
     copyToClipboard(this.exportedData.csvSerialize(this.separator));
   }
   copyAsJson() {
-    copyToClipboard(JSON.stringify(this.exportedData.records, null, "  "));
+    const rt = this.exportedData;
+    const records = rt.table.slice(1)
+      .filter((_, i) => rt.rowVisibilities[i + 1])
+      .map(row => row[0]);
+    copyToClipboard(JSON.stringify(records, null, "  "));
   }
   downloadAsCsv(){
     const csvContent = this.exportedData.csvSerialize(this.separator);
@@ -330,7 +354,7 @@ class Model {
     let ctrlSpace = e.ctrlSpace;
 
     // Skip the calculation when no change is made. This improves performance and prevents async operations (Ctrl+Space) from being canceled when they should not be.
-    let newAutocompleteState = [useToolingApi, query, selStart, selEnd].join("$");
+    let newAutocompleteState = [useToolingApi, query, selStart, selEnd, vm.showAutocomplete].join("$");
     if (newAutocompleteState == vm.autocompleteState && !ctrlSpace && !e.newDescribe) {
       return;
     }
@@ -490,7 +514,7 @@ class Model {
     }
 
     // If we are just after the "from" keyword, autocomplete the sobject name
-    if (query.substring(0, selStart).match(/(^|\s)from\s*$/i)) {
+    if ((vm.showAutocomplete || !searchTerm) && query.substring(0, selStart).match(/(^|\s)from\s*$/i)) {
       if (activeScope && activeScope.parent) {
         let parentObjName = getScopeSobjectName(activeScope.parent);
         if (parentObjName) {
@@ -954,6 +978,7 @@ class Model {
   }
   doExport() {
     let vm = this; // eslint-disable-line consistent-this
+    vm.hideAutocomplete();
     let exportedData = new RecordTable(vm);
     exportedData.isTooling = vm.queryTooling;
     exportedData.describeInfo = vm.describeInfo;
@@ -961,10 +986,11 @@ class Model {
     vm.initPerf();
     let query = vm.enableQueryTypoFix ? vm.removeTypo(vm.queryInput.value) : vm.queryInput.value;
     vm.queryInput.value = query; // Update the input value with the cleaned query
+
     function batchHandler(batch) {
       return batch.catch(err => {
         if (err.name == "AbortError") {
-          return {records: [], done: true, totalSize: -1};
+          return {records: [], done: true, totalSize: -1, aborted: true};
         }
         throw err;
       }).then(data => {
@@ -1008,7 +1034,10 @@ class Model {
           vm.didUpdate();
           return pr;
         }
-        vm.queryHistory.add({query, useToolingApi: exportedData.isTooling});
+        // Only completed exports are kept in the history, not failed or aborted ones.
+        if (!data.aborted) {
+          vm.queryHistory.add({query, useToolingApi: exportedData.isTooling});
+        }
         if (recs == 0) {
           vm.isWorking = false;
           vm.exportStatus = "No data exported." + (total > 0 ? ` ${total} record${s(total)}.` : "");
@@ -1112,6 +1141,7 @@ class Model {
   }
   doQueryPlan(){
     let vm = this; // eslint-disable-line consistent-this
+    vm.hideAutocomplete();
     let exportedData = new RecordTable(vm);
 
     vm.spinFor(sfConn.rest("/services/data/v" + apiVersion + "/query/?explain=" + encodeURIComponent(vm.queryInput.value)).then(res => {
@@ -1163,21 +1193,21 @@ class Model {
     localStorage.setItem(`${this.sfHost}_queryTabs`, JSON.stringify(tabsToSave));
   }
 
-  addQueryTab() {
+  addQueryTab(previousTab = this.queryTabs[this.activeTabIndex]) {
     const newTabName = `${Model.QUERY_TAB_PREFIX} ${this.getNextQueryTabIndex()}`;
     this.queryTabs.push({name: newTabName, query: "", queryTooling: false, queryAll: false, results: null, isManuallyRenamed: false});
-    this.activeTabIndex = this.queryTabs.length - 1;
-    this.setActiveTab(this.activeTabIndex);
+    this.setActiveTab(this.queryTabs.length - 1, previousTab);
     this.saveQueryTabs();
   }
 
   removeQueryTab(index) {
     if (this.queryTabs.length > 1) {
+      const previousTab = this.queryTabs[this.activeTabIndex];
       this.queryTabs.splice(index, 1);
       if (this.activeTabIndex >= index) {
         this.activeTabIndex = Math.max(0, this.activeTabIndex - 1);
       }
-      this.setActiveTab(this.activeTabIndex);
+      this.setActiveTab(this.activeTabIndex, previousTab);
       this.saveQueryTabs();
       this.didUpdate();
     }
@@ -1185,10 +1215,11 @@ class Model {
 
   removeOtherQueryTabs(index) {
     if (this.queryTabs.length > 1) {
+      const previousTab = this.queryTabs[this.activeTabIndex];
       const tabToKeep = this.queryTabs[index];
       this.queryTabs = [tabToKeep];
       this.activeTabIndex = 0;
-      this.setActiveTab(this.activeTabIndex);
+      this.setActiveTab(this.activeTabIndex, previousTab);
       this.saveQueryTabs();
       this.didUpdate();
     }
@@ -1196,29 +1227,38 @@ class Model {
 
   removeRightQueryTabs(index) {
     if (this.queryTabs.length > index + 1) {
+      const previousTab = this.queryTabs[this.activeTabIndex];
       this.queryTabs.splice(index + 1);
       if (this.activeTabIndex > index) {
         this.activeTabIndex = index;
       }
-      this.setActiveTab(this.activeTabIndex);
+      this.setActiveTab(this.activeTabIndex, previousTab);
       this.saveQueryTabs();
       this.didUpdate();
     }
   }
 
   removeAllQueryTabs() {
+    const previousTab = this.queryTabs[this.activeTabIndex];
     this.queryTabs = [];
-    this.addQueryTab();
+    this.addQueryTab(previousTab);
   }
 
-  setActiveTab(index) {
+  setActiveTab(index, previousTab = this.queryTabs[this.activeTabIndex]) {
     this.activeTabIndex = index;
+    if (this.queryTabs[index] !== previousTab) {
+      this.queryName = "";
+      this.hideAutocomplete();
+    }
     // Update the query input value to match the current tab's query
     if (this.queryInput) {
       this.queryInput.value = this.queryTabs[index].query;
     }
     this.queryTooling = this.queryTabs[index].queryTooling;
     this.queryAll = this.queryTabs[index].queryAll;
+    if (this.queryInput) {
+      this.queryAutocompleteHandler();
+    }
     // Update the exported data with the tab's results
     this.exportedData = this.queryTabs[index].results;
     // Update the UI with the new data
@@ -1463,17 +1503,10 @@ class App extends React.Component {
     this.onQueryAllChange = this.onQueryAllChange.bind(this);
     this.onQueryToolingChange = this.onQueryToolingChange.bind(this);
     this.onPrefHideRelationsChange = this.onPrefHideRelationsChange.bind(this);
-    this.onSelectHistoryEntry = this.onSelectHistoryEntry.bind(this);
-    this.onSelectQueryTemplate = this.onSelectQueryTemplate.bind(this);
-    this.onClearHistory = this.onClearHistory.bind(this);
-    this.onSelectSavedEntry = this.onSelectSavedEntry.bind(this);
-    this.onAddToHistory = this.onAddToHistory.bind(this);
-    this.onRemoveFromHistory = this.onRemoveFromHistory.bind(this);
-    this.onClearSavedHistory = this.onClearSavedHistory.bind(this);
+    this.saveFlow = new SaveQueryFlow(this, {noun: "query", isEmpty: model => !model.queryInput?.value.trim()});
     this.onToggleHelp = this.onToggleHelp.bind(this);
     this.onToggleAI = this.onToggleAI.bind(this);
     this.onToggleExpand = this.onToggleExpand.bind(this);
-    this.onToggleSavedOptions = this.onToggleSavedOptions.bind(this);
     this.onExport = this.onExport.bind(this);
     this.onGenerateSoql = this.onGenerateSoql.bind(this);
     this.onCopyQuery = this.onCopyQuery.bind(this);
@@ -1484,9 +1517,12 @@ class App extends React.Component {
     this.onCopyAsJson = this.onCopyAsJson.bind(this);
     this.onDeleteRecords = this.onDeleteRecords.bind(this);
     this.onResultsFilterInput = this.onResultsFilterInput.bind(this);
-    this.onSetQueryName = this.onSetQueryName.bind(this);
     this.onStopExport = this.onStopExport.bind(this);
-    this.state = {hideButtonsOption: JSON.parse(localStorage.getItem("hideExportButtonsOption")), isDropdownOpen: false};// Tracks whether the dropdown is open
+    this.state = {
+      hideButtonsOption: JSON.parse(localStorage.getItem("hideExportButtonsOption")),
+      isDropdownOpen: false,
+      isSaveModalOpen: false
+    };
     this.filterColumns = []; // Initialize as an empty array
     this.onAddTab = this.onAddTab.bind(this);
     this.onRemoveTab = this.onRemoveTab.bind(this);
@@ -1496,6 +1532,7 @@ class App extends React.Component {
     this.onTabClick = this.onTabClick.bind(this);
     this.onQueryInput = this.onQueryInput.bind(this);
     this.updateQueryHighlight = this.updateQueryHighlight.bind(this);
+    this.highlightGuard = createChangeGuard();
     this.onTabNameEdit = this.onTabNameEdit.bind(this);
     this.onTabNameSubmit = this.onTabNameSubmit.bind(this);
     this.onTabDragStart = this.onTabDragStart.bind(this);
@@ -1516,6 +1553,18 @@ class App extends React.Component {
       dropTargetIndex: -1,
       contextMenu: null
     };
+    this.handleDocumentMouseDown = this.handleDocumentMouseDown.bind(this);
+  }
+  handleDocumentMouseDown(e) {
+    let {model} = this.props;
+    if (!model.showAutocomplete) {
+      return;
+    }
+    if (e.target.closest(".query-editor") || e.target.closest(".autocomplete-box")) {
+      return;
+    }
+    model.hideAutocomplete();
+    model.didUpdate();
   }
   onQueryAllChange(e) {
     let {model} = this.props;
@@ -1536,59 +1585,6 @@ class App extends React.Component {
     model.updatedExportedData();
     model.didUpdate();
   }
-  onSelectHistoryEntry(e) {
-    let {model} = this.props;
-    model.selectedHistoryEntry = JSON.parse(e.target.value);
-    model.selectHistoryEntry();
-    model.didUpdate();
-  }
-  onSelectQueryTemplate(e) {
-    let {model} = this.props;
-    model.selectedQueryTemplate = e.target.value;
-    model.selectQueryTemplate();
-    model.didUpdate();
-  }
-  onClearHistory(e) {
-    e.preventDefault();
-    let r = confirm("Are you sure you want to clear the query history?");
-    if (r == true) {
-      let {model} = this.props;
-      model.clearHistory();
-      model.didUpdate();
-    }
-  }
-  onSelectSavedEntry(e) {
-    let {model} = this.props;
-    model.selectedSavedEntry = JSON.parse(e.target.value);
-    model.selectSavedEntry();
-    model.didUpdate();
-  }
-  onAddToHistory(e) {
-    e.preventDefault();
-    let {model} = this.props;
-    model.addToHistory();
-    model.didUpdate();
-  }
-  onRemoveFromHistory(e) {
-    e.preventDefault();
-    let r = confirm("Are you sure you want to remove this saved query?");
-    let {model} = this.props;
-    if (r == true) {
-      model.removeFromHistory();
-    }
-    model.toggleSavedOptions();
-    model.didUpdate();
-  }
-  onClearSavedHistory(e) {
-    e.preventDefault();
-    let r = confirm("Are you sure you want to remove all saved queries?");
-    let {model} = this.props;
-    if (r == true) {
-      model.clearSavedHistory();
-    }
-    model.toggleSavedOptions();
-    model.didUpdate();
-  }
   onToggleHelp(e) {
     e.preventDefault();
     let {model} = this.props;
@@ -1605,12 +1601,6 @@ class App extends React.Component {
     e.preventDefault();
     let {model} = this.props;
     model.toggleExpand();
-    model.didUpdate();
-  }
-  onToggleSavedOptions(e) {
-    e.preventDefault();
-    let {model} = this.props;
-    model.toggleSavedOptions();
     model.didUpdate();
   }
   onExport() {
@@ -1671,11 +1661,6 @@ class App extends React.Component {
     }
     model.didUpdate();
   }
-  onSetQueryName(e) {
-    let {model} = this.props;
-    model.setQueryName(e.target.value);
-    model.didUpdate();
-  }
   onStopExport() {
     let {model} = this.props;
     model.stopExport();
@@ -1723,6 +1708,7 @@ class App extends React.Component {
 
   onQueryInput(e) {
     let {model} = this.props;
+    model.showAutocomplete = true;
     model.updateCurrentTabQuery(e.target.value);
     model.queryAutocompleteHandler();
     model.didUpdate();
@@ -1742,7 +1728,20 @@ class App extends React.Component {
     if (code === "" || code.endsWith("\n")) {
       code += " ";
     }
-    queryHighlightCode.innerHTML = window.Prism.highlight(code, window.Prism.languages.sql, "sql");
+    if (code.length > MAX_HIGHLIGHT_LENGTH) {
+      queryInput.classList.add("query-plain");
+      // Signature stays constant while oversized, so this clears the (now stale) backdrop only once instead of on every keystroke.
+      this.highlightGuard("__plain__", () => {
+        queryHighlightCode.textContent = "";
+      });
+      return;
+    }
+    queryInput.classList.remove("query-plain");
+    // Skip re-highlighting when the query text itself hasn't changed, since componentDidUpdate fires on every unrelated state change too.
+    this.highlightGuard(code, () => {
+      const language = queryLanguage(code);
+      queryHighlightCode.innerHTML = window.Prism.highlight(code, window.Prism.languages[language], language);
+    });
   }
 
   onTabNameEdit(e, index) {
@@ -1841,6 +1840,46 @@ class App extends React.Component {
     this.setState({contextMenu: null});
   }
 
+  querySources() {
+    let {model} = this.props;
+    const renderEntry = (renderItem) => (entry, searchValue, isObjectSuggest) => (isObjectSuggest
+      ? h("span", {className: "slds-truncate", title: entry}, renderHighlightedText(entry, searchValue.slice(1)))
+      : renderItem(entry, searchValue));
+    return [
+      {
+        id: "history",
+        label: "History",
+        entries: model.queryHistory.list,
+        getResults: dropdownEntries,
+        renderEntry: renderEntry((entry, searchValue) => renderQueryItem({query: entry.query, useToolingApi: entry.useToolingApi}, searchValue)),
+        select: (entry) => { model.selectedHistoryEntry = entry; model.selectHistoryEntry(); model.didUpdate(); },
+        remove: this.saveFlow.deleteHistory
+      },
+      {
+        id: "saved",
+        label: "Saved",
+        entries: model.savedHistory.list,
+        getResults: dropdownEntries,
+        renderEntry: renderEntry((entry, searchValue) => renderQueryItem({...splitSavedQuery(entry.query), useToolingApi: entry.useToolingApi}, searchValue)),
+        select: (entry) => { model.selectedSavedEntry = entry; model.selectSavedEntry(); model.didUpdate(); },
+        remove: this.saveFlow.deleteSaved
+      },
+      {
+        id: "templates",
+        label: "Templates",
+        entries: model.queryTemplates.map(query => ({query})),
+        getResults: dropdownEntries,
+        renderEntry: renderEntry((entry, searchValue) => renderQueryItem({query: entry.query}, searchValue)),
+        select: (entry) => { model.selectedQueryTemplate = entry.query; model.selectQueryTemplate(); model.didUpdate(); },
+        remove: null
+      }
+    ];
+  }
+
+  componentWillUnmount() {
+    document.removeEventListener("mousedown", this.handleDocumentMouseDown);
+  }
+
   componentDidMount() {
     let {model} = this.props;
     let queryInput = this.refs.query;
@@ -1851,6 +1890,7 @@ class App extends React.Component {
       queryInput.focus();
     }
     this.updateQueryHighlight();
+    document.addEventListener("mousedown", this.handleDocumentMouseDown);
     // Keep the highlight layer's scroll position in sync since it sits behind the (scrollable) real textarea.
     queryInput.addEventListener("scroll", () => {
       this.refs.queryHighlight.scrollTop = queryInput.scrollTop;
@@ -1858,11 +1898,12 @@ class App extends React.Component {
     });
 
     function queryAutocompleteEvent() {
+      model.showAutocomplete = true;
       model.queryAutocompleteHandler();
       model.didUpdate();
     }
     queryInput.addEventListener("input", queryAutocompleteEvent);
-    queryInput.addEventListener("select", queryAutocompleteEvent);
+    queryInput.addEventListener("mousedown", queryAutocompleteEvent);
 
     // There is no event for when caret is moved without any selection or value change, so use keyup and mouseup for that.
     queryInput.addEventListener("keyup", queryAutocompleteEvent);
@@ -1873,12 +1914,14 @@ class App extends React.Component {
     queryInput.addEventListener("keydown", e => {
       if (e.ctrlKey && e.key == " ") {
         e.preventDefault();
+        model.showAutocomplete = true;
         model.queryAutocompleteHandler({ctrlSpace: true});
         model.didUpdate();
       }
     });
     addEventListener("message", e => {
       if (e.data.command === "open-export-autocomplete") {
+        model.showAutocomplete = true;
         model.queryAutocompleteHandler({ctrlSpace: true});
         model.didUpdate();
       } else if (e.data.command === "open-export-execute"){
@@ -1930,9 +1973,21 @@ class App extends React.Component {
     this.refs.buttonQueryMenu.classList.toggle("slds-is-open");
   }
 
+  renderQuerySection() {
+    return h(QueryToolbar, {
+      storageKey: "queryToolbarSourceDataExport",
+      sources: this.querySources()
+    });
+  }
+
   render() {
     let {model} = this.props;
     const perf = model.perfStatus();
+    const isQueryEmpty = !model.queryInput?.value.trim();
+    const isAutocompleteError = model.autocompleteResults.results.some(r => r.value === "Retry");
+    const showSuggestions = model.showAutocomplete || isAutocompleteError;
+    const visibleSuggestions = showSuggestions ? model.autocompleteResults.results : [];
+    const visibleTitle = showSuggestions ? model.autocompleteResults.title : "";
 
     // Define utility items for this page (injected as "slots")
     const utilityItems = [
@@ -1978,6 +2033,7 @@ class App extends React.Component {
         ...model.userInfoModel.getProps(),
         utilityItems
       }),
+      this.saveFlow.render(),
 
       h("div", {className: "slds-m-top_xx-large sfir-page-container"},
         h("div", {className: "slds-card slds-m-around_medium"},
@@ -1985,78 +2041,46 @@ class App extends React.Component {
             h("div", {},
             ),
             h("div", {className: "query-controls"},
-              h("h3", {className: "slds-text-heading_small slds-m-bottom_xx-small slds-m-left_xxx-small"}, "Export Query"),
+              h("h3", {className: "slds-text-heading_small slds-m-bottom_none slds-m-left_xxx-small"}, "Export Query"),
               h("div", {className: "query-history-controls"},
-                h("select", {value: "", onChange: this.onSelectQueryTemplate, className: "query-history", title: "Check documentation to customize templates"},
-                  h("option", {value: null, disabled: true, defaultValue: true, hidden: true}, "Templates"),
-                  model.queryTemplates.map(q => h("option", {key: q, value: q}, q))
-                ),
-                h("div", {className: "slds-button-group"},
-                  h("select", {value: JSON.stringify(model.selectedHistoryEntry), onChange: this.onSelectHistoryEntry, className: "query-history"},
-                    h("option", {value: JSON.stringify(null), disabled: true}, "Query History"),
-                    model.queryHistory.list.map(q => h("option", {key: JSON.stringify(q), value: JSON.stringify(q)}, q.query.substring(0, 300)))
-                  ),
-                  h("button", {className: "slds-button slds-button_neutral", onClick: this.onClearHistory, title: "Clear Query History"}, "Clear")
-                ),
-                h("div", {className: "slds-button-group slds-m-left_small"},
-                  h("select", {value: JSON.stringify(model.selectedSavedEntry), onChange: this.onSelectSavedEntry, className: "query-history"},
-                    h("option", {value: JSON.stringify(null), disabled: true}, "Saved Queries"),
-                    model.savedHistory.list.map(q => h("option", {key: JSON.stringify(q), value: JSON.stringify(q)}, q.query.substring(0, 300)))
-                  ),
-                  h("input", {placeholder: "Query Label", type: "save", value: model.queryName, onInput: this.onSetQueryName}),
-                  h("button", {className: "slds-button slds-button_neutral", onClick: this.onAddToHistory, title: "Add query to saved history"}, "Save Query"),
-                  h("button", {className: model.expandSavedOptions ? "slds-button slds-button_neutral toggle contract" : "slds-button slds-button_neutral toggle expand", title: "Show More Options", onClick: this.onToggleSavedOptions}, h("div", {className: "button-toggle-icon"}))
-                ),
-                h("div", {className: "slds-dropdown-trigger slds-dropdown-trigger_click " + (model.expandSavedOptions ? "slds-is-open" : "slds-is-closed")},
-                  h("div", {className: "slds-dropdown slds-dropdown_right"},
-                    h("div", {className: "slds-dropdown__item"},
-                      h("a", {href: "#", onClick: this.onRemoveFromHistory, title: "Remove query from saved history"}, "Remove Saved Query")
-                    ),
-                    h("div", {className: "slds-dropdown__item"},
-                      h("a", {href: "#", onClick: this.onClearSavedHistory, title: "Clear saved history"}, "Clear Saved Queries")
-                    )
+                this.renderQuerySection()
+              ),
+              h("div", {className: "slds-grid slds-grid_vertical-align-center slds-col_bump-left"},
+                h("label", {className: "slds-checkbox_toggle slds-grid sfir-inline-toggle slds-m-right_small"},
+                  h("span", {className: "slds-form-element__label slds-m-bottom_none"}, "Deleted/Archived Records"),
+                  h("input", {
+                    type: "checkbox",
+                    name: "checkbox-toggle-queryAll",
+                    value: "checkbox-toggle-queryAll",
+                    role: "switch",
+                    checked: model.queryAll,
+                    onChange: this.onQueryAllChange,
+                    disabled: model.queryTooling
+                  }),
+                  h("span", {id: "checkbox-toggle-queryAll", className: "slds-checkbox_faux_container"},
+                    h("span", {className: "slds-checkbox_faux"}),
+                    h("span", {className: "slds-checkbox_on"}, "Enabled"),
+                    h("span", {className: "slds-checkbox_off"}, "Disabled")
                   )
                 ),
-              ),
-              h("div", {className: "slds-grid slds-grid_align-spread"},
-                h("div", {className: "slds-col slds-size_7-of-12"},
-                  h("label", {className: "slds-checkbox_toggle slds-grid slds-m-right_x-large"},
-                    h("span", {className: "slds-form-element__label slds-m-bottom_none"}, "Deleted/Archived Records"),
-                    h("input", {
-                      type: "checkbox",
-                      name: "checkbox-toggle-queryAll",
-                      value: "checkbox-toggle-queryAll",
-                      role: "switch",
-                      checked: model.queryAll,
-                      onChange: this.onQueryAllChange,
-                      disabled: model.queryTooling
-                    }),
-                    h("span", {id: "checkbox-toggle-queryAll", className: "slds-checkbox_faux_container"},
-                      h("span", {className: "slds-checkbox_faux"}),
-                      h("span", {className: "slds-checkbox_on"}, "Enabled"),
-                      h("span", {className: "slds-checkbox_off"}, "Disabled")
-                    )
+                h("label", {className: "slds-checkbox_toggle slds-grid sfir-inline-toggle", title: "With the tooling API you can query more metadata, but you cannot query regular data"},
+                  h("span", {className: "slds-form-element__label slds-m-bottom_none"}, "Tooling API"),
+                  h("input", {
+                    type: "checkbox",
+                    name: "checkbox-toggle-tooling",
+                    value: "checkbox-toggle-tooling",
+                    role: "switch",
+                    checked: model.queryTooling,
+                    onChange: this.onQueryToolingChange,
+                    disabled: model.queryAll
+                  }),
+                  h("span", {id: "checkbox-toggle-tooling", className: "slds-checkbox_faux_container"},
+                    h("span", {className: "slds-checkbox_faux"}),
+                    h("span", {className: "slds-checkbox_on"}, "Enabled"),
+                    h("span", {className: "slds-checkbox_off"}, "Disabled")
                   )
-                ),
-                h("div", {className: "slds-col slds-col-size_5-of-12"},
-                  h("label", {className: "slds-checkbox_toggle slds-grid slds-grid_align-end", title: "With the tooling API you can query more metadata, but you cannot query regular data"},
-                    h("span", {className: "slds-form-element__label slds-m-bottom_none"}, "Tooling API"),
-                    h("input", {
-                      type: "checkbox",
-                      name: "checkbox-toggle-tooling",
-                      value: "checkbox-toggle-tooling",
-                      role: "switch",
-                      checked: model.queryTooling,
-                      onChange: this.onQueryToolingChange,
-                      disabled: model.queryAll
-                    }),
-                    h("span", {id: "checkbox-toggle-tooling", className: "slds-checkbox_faux_container"},
-                      h("span", {className: "slds-checkbox_faux"}),
-                      h("span", {className: "slds-checkbox_on"}, "Enabled"),
-                      h("span", {className: "slds-checkbox_off"}, "Disabled")
-                    )
-                  )),
-              ),
+                )
+              )
             ),
             h("div", {
               className: "query-tabs",
@@ -2129,33 +2153,36 @@ class App extends React.Component {
                 onChange: this.onQueryInput
               })
             ),
-            h("div", {className: "autocomplete-box" + (model.expandAutocomplete ? " expanded" : "")},
+            h("div", {className: "autocomplete-box" + (showSuggestions && model.expandAutocomplete ? " expanded" : "")},
               h("div", {className: "autocomplete-header"},
-                h("span", {className: "slds-m-left_xx-small"}, model.autocompleteResults.title),
+                h("span", {className: "slds-m-left_xx-small"}, visibleTitle),
                 h("ul", {className: "slds-button-group-row flex-right"},
                   h("li", {className: "slds-button-group-item"},
                     h("button", {tabIndex: 1, disabled: model.isWorking, onClick: this.onExport, title: "Ctrl+Enter / F5", className: "slds-button slds-button_brand"}, "Run Export")
                   ),
                   h("li", {className: "slds-button-group-item"},
-                    isOptionEnabled("export-query", this.state.hideButtonsOption) ? h("button", {tabIndex: 2, onClick: this.onCopyQuery, title: "Copy query url", className: "slds-button slds-button_neutral copy-id"}, "Export Query") : null
+                    h("button", {tabIndex: 2, type: "button", disabled: isQueryEmpty, onClick: this.saveFlow.open, title: "Add query to saved history", className: "slds-button slds-button_neutral"}, "Save Query")
                   ),
                   h("li", {className: "slds-button-group-item"},
-                    h("button", {tabIndex: 3, onClick: this.onQueryPlan, title: "Run Query Plan", className: "slds-button slds-button_neutral"}, "Query Plan")
+                    isOptionEnabled("export-query", this.state.hideButtonsOption) ? h("button", {tabIndex: 3, onClick: this.onCopyQuery, title: "Copy query url", className: "slds-button slds-button_neutral copy-id"}, "Export Query") : null
                   ),
                   h("li", {className: "slds-button-group-item"},
-                    h("a", {tabIndex: 4, className: "slds-button slds-button_neutral", hidden: !model.autocompleteResults.sobjectName, href: model.showDescribeUrl(), target: "_blank", title: "Show field info for the " + model.autocompleteResults.sobjectName + " object"}, model.autocompleteResults.sobjectName + " Field Info")
+                    h("button", {tabIndex: 4, onClick: this.onQueryPlan, title: "Run Query Plan", className: "slds-button slds-button_neutral"}, "Query Plan")
+                  ),
+                  h("li", {className: "slds-button-group-item"},
+                    h("a", {tabIndex: 5, className: "slds-button slds-button_neutral", hidden: !model.autocompleteResults.sobjectName, href: model.showDescribeUrl(), target: "_blank", title: "Show field info for the " + model.autocompleteResults.sobjectName + " object"}, model.autocompleteResults.sobjectName + " Field Info")
                   ),
                   h("li", {className: "slds-button-group-item"},
                     h("div", {className: "slds-dropdown-trigger"},
-                      h("button", {tabIndex: 5, href: "#", className: model.expandAutocomplete ? "slds-button slds-button_icon slds-button_icon-more toggle contract" : "slds-button slds-button_icon slds-button_icon-more toggle expand", onClick: this.onToggleExpand, title: "Show all suggestions or only the first line"},
+                      h("button", {tabIndex: 6, href: "#", className: showSuggestions && model.expandAutocomplete ? "slds-button slds-button_icon slds-button_icon-more toggle contract" : "slds-button slds-button_icon slds-button_icon-more toggle expand", onClick: this.onToggleExpand, title: "Show all suggestions or only the first line"},
                         h("div", {className: "button-icon"}),
                         h("div", {className: "button-toggle-icon"})
                       )
                     ))
                 ),
               ),
-              h("div", {className: "autocomplete-results slds-m-top_small"},
-                model.autocompleteResults.results.map(r => (
+              visibleSuggestions.length > 0 && h("div", {className: "autocomplete-results slds-m-top_small"},
+                visibleSuggestions.map(r => (
                   h("span", {className: "slds-pill slds-pill_link slds-m-vertical_xxx-small", key: r.value},
                     h("span", {className: "slds-pill__icon_container " + r.autocompleteType + " " + r.dataType},
                       h("span", {className: "sfir-autocomplete-icon"})

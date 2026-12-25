@@ -88,7 +88,8 @@
         "event-monitor.html",
         "flow-scanner.html",
         "debug-log.html",
-        "object-scanner.html"
+        "object-scanner.html",
+        "user-console.html"
       ],
       "matches": [
         "https://*.salesforce.com/*",
@@ -176,6 +177,9 @@
     },
     "object-scanner": {
       "description": "Object Scanner"
+    },
+    "user-console": {
+      "description": "User Console"
     },
     "api-statistics": {
       "description": "API Statistics"

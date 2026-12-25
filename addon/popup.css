@@ -401,9 +401,16 @@ input.api-input {
   font-size: var(--sfir-font-lg);
 }
 
-.small-font a {
+.small-font a,
+.small-font button {
   padding-left: 6px;
   padding-right: 6px;
+}
+
+.justify-center .small-font a,
+.justify-center .small-font button {
+  padding-left: 10px;
+  padding-right: 10px;
 }
 
 .small {

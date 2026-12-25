@@ -136,6 +136,7 @@ class OptionsTabSelector extends React.Component {
                 {label: "Explore API", name: "explore-api", checked: true},
                 {label: "Org Limits", name: "org-limits", checked: true},
                 {label: "Object Scanner", name: "object-scanner", checked: true},
+                {label: "User Console", name: "user-console", checked: true},
                 {label: "Options", name: "options", checked: true},
                 {label: "Generate Access Token", name: "generate-token", checked: true},
                 {label: "Copy User Id", name: "copy-userId", checked: true},

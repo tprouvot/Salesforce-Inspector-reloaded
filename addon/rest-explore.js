@@ -6,7 +6,7 @@ import {PageHeader} from "./components/PageHeader.js";
 import {QueryToolbar} from "./components/SldsCombobox.js";
 import {SaveQueryFlow, ToastController} from "./query-save-flow.js";
 import {renderRestItem, restDropdownEntries} from "./query-search-utils.js";
-import {UserInfoModel, createSpinForMethod, createChangeGuard, copyToClipboard, isOptionEnabled, StorageHistory, formatXml} from "./utils.js";
+import {UserInfoModel, createSpinForMethod, createChangeGuard, copyToClipboard, isOptionEnabled, StorageHistory, formatXml, SearchFocusManager} from "./utils.js";
 
 function sameRestRequest(a, b) {
   return a.endpoint === b.endpoint && (a.method || "GET").toUpperCase() === (b.method || "GET").toUpperCase();
@@ -517,6 +517,11 @@ class App extends React.Component {
       }
     });
 
+    this.searchFocusManager = new SearchFocusManager(() => {
+      return this.refs.endpoint;
+    });
+    this.searchFocusManager.register();
+
     this.scrollTable = initScrollTable(this.refs.scroller);
     model.resultTableCallback = this.scrollTable.dataChange;
 
@@ -539,6 +544,11 @@ class App extends React.Component {
     }
     addEventListener("resize", resize);
     resize();
+  }
+  componentWillUnmount() {
+    if (this.searchFocusManager) {
+      this.searchFocusManager.unregister();
+    }
   }
   componentDidUpdate() {
     this.recalculateSize();

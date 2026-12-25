@@ -630,16 +630,22 @@ test.describe("User Console", () => {
     await expect(page.getByText("No users found")).toBeVisible();
   });
 
-  test("Hide the settings panel and collapse a card", async ({page, extensionId}) => {
+  test("Hide the left panel and collapse a card", async ({page, extensionId}) => {
     await openUserConsole(page, extensionId);
 
-    await page.getByRole("button", {name: "Hide settings"}).click();
+    await page.getByRole("button", {name: "Hide panel"}).click();
     await expect(page.locator(".uc-panel-summary")).toContainText("No profile");
-    await expect(page.locator("#uc-create-profile")).toHaveCount(0);
-    await page.getByRole("button", {name: "Show settings"}).click();
+    await expect(page.locator("#uc-create-profile")).toBeHidden();
+    await page.getByRole("button", {name: "Show panel"}).click();
     await expect(page.locator("#uc-create-profile")).toBeVisible();
 
     await page.getByRole("button", {name: "Profile, role and locale"}).click();
+    await expect(page.locator(".uc-card-summary", {hasText: "No profile"})).toBeVisible();
+    await expect(page.locator("#uc-create-profile")).toHaveCount(0);
+
+    // Hiding and showing the panel keeps the card collapsed
+    await page.getByRole("button", {name: "Hide panel"}).click();
+    await page.getByRole("button", {name: "Show panel"}).click();
     await expect(page.locator(".uc-card-summary", {hasText: "No profile"})).toBeVisible();
     await expect(page.locator("#uc-create-profile")).toHaveCount(0);
   });

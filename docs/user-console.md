@@ -46,7 +46,7 @@ To hide the button, go to the extension's **Options**, then **Show buttons**, an
 
 **Settings panel:** on Create, Clone, Assign and Remove, the left side holds the job's settings, and the right side holds the users.
 
-- **Hide settings** above the left side gives the users table the full width. A bar with a one-line summary of the settings stays above the table; select **Show settings** to bring the panel back.
+- **Hide panel** above the left side gives the users table the full width. A bar with a one-line summary of the settings stays above the table; select **Show panel** to bring the panel back.
 - Each card on the left collapses when you click its title, and then shows a short summary, so you can close the cards you're done with.
 - On wide screens, the users list stays in view while you scroll the settings.
 

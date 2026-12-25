@@ -1864,7 +1864,7 @@ function Card({title, actions, children, className = "", footer, icon}) {
   return h("article", {className: "slds-card " + className},
     h("div", {className: "slds-card__header slds-grid"},
       h("header", {className: "slds-media slds-media_center slds-has-flexi-truncate"},
-        icon ? h("div", {className: "slds-media__figure"}, h(Icon, {name: icon, className: "slds-icon slds-icon_x-small slds-icon-text-default"})) : null,
+        icon ? h("div", {className: "slds-media__figure"}, h(Icon, {name: icon, className: "slds-icon slds-icon_x-small slds-icon-text-default uc-card-icon"})) : null,
         h("div", {className: "slds-media__body"},
           h("h2", {className: "slds-card__header-title"}, h("span", {className: "slds-truncate"}, title))
         ),
@@ -3226,7 +3226,7 @@ class NewUsersTab extends React.Component {
           onClear: () => this.setState({role: null})
         }),
         h("div", {className: "slds-grid slds-wrap slds-gutters_small slds-m-top_x-small"},
-          LOCALE_FIELDS.map(f => h("div", {key: f, className: "slds-col slds-size_1-of-1 slds-medium-size_1-of-2 slds-m-bottom_x-small"},
+          LOCALE_FIELDS.map(f => h("div", {key: f, className: "slds-col slds-size_1-of-1 slds-medium-size_1-of-2"},
             h(Select, {
               id: `uc-${this.props.tabKey}-${f}`,
               label: localeLabels[f],
@@ -3540,9 +3540,10 @@ class NewUsersTab extends React.Component {
     const {bundle, validating, job, validation, sourceUser} = this.state;
     const filled = this.state.rows.filter(r => !isEmptyRow(r));
     const blocked = clone && !sourceUser;
+    const profileColumn = this.state.extraFields.some(f => f.name === "ProfileId" || f.name === "Profile.Name");
     const summary = [
       clone && sourceUser ? "Copy of " + sourceUser.Name : null,
-      this.state.profile?.label || "No profile",
+      this.state.profile?.label || (profileColumn ? "Profile from column" : "No profile"),
       this.state.role?.label,
       bundleSize(bundle) ? bundleSummary(bundle) : "no extra access",
       this.state.extraFields.length ? plural(this.state.extraFields.length, "extra field") : null
@@ -3552,6 +3553,7 @@ class NewUsersTab extends React.Component {
         idPrefix: `uc-${tabKey}`,
         canCollapse: !blocked,
         summary,
+        warning: this.state.profile || profileColumn ? null : "Profile required",
         left: h("div", {className: "uc-stack"},
           clone ? this.renderSource() : null,
           blocked ? null : this.renderProfile(),
@@ -3602,39 +3604,35 @@ class SplitLayout extends React.Component {
   }
 
   render() {
-    const {left, right, summary, canCollapse = true, idPrefix} = this.props;
+    const {left, right, summary, warning, canCollapse = true, idPrefix} = this.props;
     const collapsed = canCollapse && this.state.collapsed;
-    if (collapsed) {
-      return h("div", {className: "slds-grid slds-wrap slds-gutters_small uc-split-layout"},
-        h("div", {className: "slds-col slds-size_1-of-1 uc-stack uc-sticky-col"},
-          h("div", {className: "slds-box slds-box_x-small slds-theme_shade uc-panel-summary", id: idPrefix + "-summary"},
-            h("div", {className: "slds-grid slds-grid_vertical-align-center slds-gutters_small"},
-              h("div", {className: "slds-col slds-truncate", title: summary},
-                h("span", {className: "slds-text-title_bold"}, "Settings: "), summary),
-              h("div", {className: "slds-col slds-no-flex"},
-                h(Button, {label: "Show settings", onClick: () => this.setState({collapsed: false})}))
-            )
-          ),
-          right
-        )
-      );
-    }
     return h("div", {className: "slds-grid slds-wrap slds-gutters_small uc-split-layout"},
-      h("div", {className: "slds-col slds-size_1-of-1 slds-large-size_1-of-3 uc-stack"},
+      h("div", {className: "slds-col slds-size_1-of-1 slds-large-size_1-of-3 uc-stack", style: collapsed ? {display: "none"} : undefined},
         canCollapse ? h("div", {className: "uc-panel-bar"},
           h("button", {
             type: "button",
-            className: "slds-button uc-panel-toggle",
-            title: "Hide the settings panel to give the table the full width",
+            className: "slds-button slds-button_neutral uc-panel-toggle",
+            title: "Hide the left panel to give the table the full width",
             "aria-controls": idPrefix + "-summary",
             onClick: () => this.setState({collapsed: true})
           },
           h("span", {className: "uc-btn-label"},
             h(Icon, {name: "back", className: "slds-button__icon slds-button__icon_left"}),
-            "Hide settings"))) : null,
+            "Hide panel"))) : null,
         left
       ),
-      h("div", {className: "slds-col slds-size_1-of-1 slds-large-size_2-of-3 uc-stack uc-sticky-col"}, right)
+      h("div", {className: "slds-col slds-size_1-of-1 uc-stack uc-sticky-col" + (collapsed ? "" : " slds-large-size_2-of-3")},
+        collapsed ? h("div", {className: "slds-box slds-box_x-small uc-panel-summary", id: idPrefix + "-summary"},
+          h("div", {className: "slds-grid slds-grid_vertical-align-center slds-gutters_small"},
+            h("div", {className: "slds-col slds-truncate", title: summary},
+              warning ? h("span", {className: "slds-badge slds-theme_warning slds-m-right_x-small"}, warning) : null,
+              h("span", {className: "slds-text-title_bold"}, "Summary: "), summary),
+            h("div", {className: "slds-col slds-no-flex"},
+              h(Button, {label: "Show panel", onClick: () => this.setState({collapsed: false})}))
+          )
+        ) : null,
+        right
+      )
     );
   }
 }

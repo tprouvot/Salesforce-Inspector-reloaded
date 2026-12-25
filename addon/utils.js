@@ -55,7 +55,10 @@ export class StorageHistory {
     this.storageKey = storageKey;
     this.max = max;
     this.options = {
+      // Filters what is read from storage. Kept lenient so entries stored by older versions still load.
       isValidEntry: (e) => typeof e === "object",
+      // Checked only on entries being added, so new entries can be held to a stricter rule.
+      isValidNewEntry: () => true,
       matchAdd: null,
       matchRemove: null,
       sortComparator: null,
@@ -85,6 +88,9 @@ export class StorageHistory {
   }
 
   add(entry) {
+    if (!this.options.isValidNewEntry(entry)) {
+      return false;
+    }
     let list = this._get();
     const match = this.options.matchAdd || ((e, ent) => e.key === ent.key);
     const idx = list.findIndex((e) => match(e, entry));
@@ -104,6 +110,8 @@ export class StorageHistory {
     }
     localStorage.setItem(this.storageKey, JSON.stringify(list));
     this.list = list;
+    // False when the entry was refused, or was the one trimmed off to respect the maximum
+    return list.includes(entry);
   }
 
   remove(entry) {
@@ -123,6 +131,17 @@ export class StorageHistory {
   clear() {
     localStorage.removeItem(this.storageKey);
     this.list = [];
+  }
+
+  // Reloads the list and calls onChange when another page (e.g. the Options page clearing the history)
+  // changes this key in localStorage, so an already open page does not keep showing stale entries.
+  watchExternalChanges(onChange) {
+    window.addEventListener("storage", (e) => {
+      if (e.storageArea === localStorage && (e.key === null || e.key === this.storageKey)) {
+        this._get();
+        onChange();
+      }
+    });
   }
 }
 
@@ -1125,6 +1144,60 @@ export function isRecordId(recordId) {
        && /^[a-zA-Z0-9]{15,18}$/.test(recordId)
        && !recordId.startsWith("000")
        && /[0-9]/.test(recordId);
+}
+
+/**
+ * Pretty-prints an XML string using plain DOM traversal.
+ * Replaces the XSLTProcessor-based approach, since XSLT in browsers is deprecated.
+ * Whitespace-only text nodes are dropped (like xsl:strip-space) and the output is indented with 2 spaces.
+ * If the input is not well-formed XML, it is returned unchanged.
+ * @param {string} xmlString - The XML to format
+ * @returns {string} The indented XML string
+ */
+export function formatXml(xmlString) {
+  const xmlDoc = new DOMParser().parseFromString(xmlString, "text/xml");
+  if (xmlDoc.getElementsByTagName("parsererror").length > 0) {
+    return xmlString;
+  }
+
+  const indent = "  ";
+  const escText = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const escAttr = text => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+
+  const render = (node, depth) => {
+    const pad = indent.repeat(depth);
+    switch (node.nodeType) {
+      case Node.ELEMENT_NODE: {
+        const attrs = Array.from(node.attributes).map(a => " " + a.name + "=\"" + escAttr(a.value) + "\"").join("");
+        // Like xsl:strip-space: drop whitespace-only text nodes
+        const kids = Array.from(node.childNodes).filter(c => c.nodeType !== Node.TEXT_NODE || c.nodeValue.trim() !== "");
+        if (kids.length === 0) {
+          return pad + "<" + node.nodeName + attrs + "/>";
+        }
+        if (kids.every(c => c.nodeType === Node.TEXT_NODE || c.nodeType === Node.CDATA_SECTION_NODE)) {
+          const text = kids.map(c => c.nodeType === Node.CDATA_SECTION_NODE ? "<![CDATA[" + c.nodeValue + "]]>" : escText(c.nodeValue)).join("");
+          return pad + "<" + node.nodeName + attrs + ">" + text + "</" + node.nodeName + ">";
+        }
+        return [
+          pad + "<" + node.nodeName + attrs + ">",
+          ...kids.map(c => render(c, depth + 1)),
+          pad + "</" + node.nodeName + ">"
+        ].filter(Boolean).join("\n");
+      }
+      case Node.TEXT_NODE:
+        return pad + escText(node.nodeValue.trim());
+      case Node.CDATA_SECTION_NODE:
+        return pad + "<![CDATA[" + node.nodeValue + "]]>";
+      case Node.COMMENT_NODE:
+        return pad + "<!--" + node.nodeValue + "-->";
+      case Node.PROCESSING_INSTRUCTION_NODE:
+        return pad + "<?" + node.target + " " + node.nodeValue + "?>";
+      default:
+        return "";
+    }
+  };
+
+  return Array.from(xmlDoc.childNodes).map(node => render(node, 0)).filter(Boolean).join("\n");
 }
 
 /**

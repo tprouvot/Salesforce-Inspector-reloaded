@@ -700,9 +700,9 @@ test.describe("Data Export", () => {
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("combobox", {name: "Search history"})).toBeVisible();
 
-    // DOM and visual order agree: the inline Queries controls precede the right-side toggles.
+    // DOM and visual order agree: the inline Queries controls precede the right-side toggle.
     expect(await page.evaluate(() => {
-      const toggle = document.querySelector("[name='checkbox-toggle-tooling']");
+      const toggle = document.querySelector("[name='checkbox-toggle-queryAll']");
       const querySource = document.getElementById("sfir-query-source-all");
       return Boolean(querySource.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING);
     })).toBe(true);
@@ -824,14 +824,12 @@ test.describe("Data Export", () => {
       expect(bounds.x + bounds.width, "right edge on screen").toBeLessThanOrEqual(width);
       expect(await toolbar.evaluate(element => element.scrollWidth <= element.clientWidth), "toolbar content does not overflow").toBe(true);
 
-      // "Deleted/Archived Records" text must remain on a single row, matching "Tooling API".
+      // "Deleted/Archived Records" text must remain on a single row.
       const deletedLabel = await page.locator(".sfir-inline-toggle .slds-form-element__label", {hasText: "Deleted/Archived Records"}).boundingBox();
-      const toolingLabel = await page.locator(".sfir-inline-toggle .slds-form-element__label", {hasText: "Tooling API"}).boundingBox();
       expect(deletedLabel.height, "Deleted/Archived Records stays on one line").toBeLessThanOrEqual(24);
-      expect(Math.abs(deletedLabel.height - toolingLabel.height), "toggle labels have identical single-line height").toBeLessThan(2);
 
       const heading = await page.getByRole("heading", {name: "Export Query"}).boundingBox();
-      const toggle = await page.locator("label", {hasText: "Tooling API"}).boundingBox();
+      const toggle = await page.locator("label", {hasText: "Deleted/Archived Records"}).boundingBox();
 
       if (width >= 1024) {
         const headingCenter = heading.y + (heading.height / 2);
@@ -1054,7 +1052,7 @@ test.describe("Data Export", () => {
     // A completed export is.
     await page.click("button:has-text('Run Export')");
     await expect(page.locator(".result-status")).toContainText("Exported", {timeout: 2000});
-    expect(await readHistory()).toEqual([{query, useToolingApi: false}]);
+    expect(await readHistory()).toEqual([{query, apiMode: "Standard", useToolingApi: false}]);
   });
 
   test("Existing Saved Entries Without A Query Are Kept", async ({page, context, extensionId}) => {

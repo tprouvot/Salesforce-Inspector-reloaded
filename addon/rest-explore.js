@@ -4,7 +4,7 @@ import {sfConn, apiVersion} from "./inspector.js";
 import {initScrollTable} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
 import {Combobox} from "./components/Combobox.js";
-import {QueryToolbar} from "./components/SldsCombobox.js";
+import {QueryToolbar} from "./components/SearchCombobox.js";
 import {SaveQueryFlow, ToastController} from "./query-save-flow.js";
 import {renderRestItem, restDropdownEntries} from "./query-search-utils.js";
 import {UserInfoModel, createSpinForMethod, createChangeGuard, copyToClipboard, isOptionEnabled, StorageHistory, formatXml} from "./utils.js";

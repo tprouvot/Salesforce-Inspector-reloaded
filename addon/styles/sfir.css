@@ -202,6 +202,89 @@ a.download-salesforce {
   font-size: 0.875rem;
 }
 
+/*
+ * Payload editor overlay (same trick as the Data Export query editor): a transparent textarea sits on
+ * top of a Prism-highlighted <pre>, so the real caret/selection/resize handle stay native while the
+ * colored JSON shows through underneath. Font metrics, box model and wrapping below MUST stay
+ * identical between both layers or the characters drift out of alignment.
+ * Wrapping is disabled (wrap="off" + white-space: pre) so a vertical scrollbar in the textarea
+ * can never change where lines break in one layer but not the other.
+ */
+.sfir-payload-editor {
+  position: relative;
+  width: 100%;
+}
+
+.sfir-payload-editor textarea.sfir-generate-event-payload,
+.sfir-payload-editor .sfir-payload-highlight {
+  display: block;
+  box-sizing: border-box;
+  font-family: Consolas, Menlo, Monaco, "Courier New", monospace;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  letter-spacing: normal;
+  white-space: pre;
+  word-wrap: normal;
+  tab-size: 4;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+}
+
+.sfir-payload-editor textarea.sfir-generate-event-payload {
+  position: relative;
+  z-index: 1;
+  /* !important: SLDS sets color/background-color again on :focus:valid and [disabled] with higher specificity. */
+  background-color: transparent !important;
+  color: transparent !important;
+  caret-color: #16325c;
+  /* Overlay layer provides the visible border. */
+  border-color: transparent;
+}
+
+.sfir-payload-editor textarea.sfir-generate-event-payload.sfir-payload-plain {
+  /* Colorization is disabled above MAX_PAYLOAD_HIGHLIGHT_LENGTH (event-monitor.js), so there is no
+     highlighted backdrop to show through anymore - make the real text visible again. */
+  color: #000000 !important;
+}
+
+.sfir-payload-editor textarea.sfir-generate-event-payload::selection {
+  /* The browser paints ::selection as an opaque rect over the real textarea, hiding the highlighted
+     layer underneath, so use a plain readable color for selected text. */
+  color: #16325c;
+  background-color: rgba(21, 137, 238, 0.35);
+}
+
+.sfir-payload-editor .sfir-payload-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 0;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--slds-g-color-surface-container-1, #fff);
+  border-color: var(--slds-s-input-color-border, #c9c9c9);
+}
+
+.sfir-payload-editor .sfir-payload-highlight code {
+  display: block;
+  font: inherit;
+  white-space: inherit;
+  background: none;
+  text-shadow: none;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  /* Override prism.css's code[class*="language-"] box (own scroll area) in case a language class is ever added. */
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+
 /* API Statistics Error Link Styles */
 .sfir-error-link {
   cursor: pointer;
@@ -234,4 +317,128 @@ a.download-salesforce {
   position: relative;
   top: 50%;
   transform: translateY(-50%);
+}
+
+/* Shared All / History / Saved / Templates toolbar and combobox (Data Export & REST Explorer) */
+.sfir-query-toolbar,
+.sfir-query-section__browse {
+  display: flex;
+  align-items: center;
+  gap: var(--slds-g-spacing-2, 0.5rem);
+}
+
+.sfir-query-toolbar {
+  flex-wrap: wrap;
+}
+
+.sfir-query-toolbar .slds-button:not(.slds-radio_button):not(.slds-button_icon),
+.sfir-query-toolbar .slds-radio_button .slds-radio_faux {
+  padding-inline: var(--slds-g-spacing-3, 0.75rem);
+}
+
+.sfir-query-section__browse > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.sfir-query-search {
+  flex: none;
+  width: clamp(14rem, 22vw, 24rem);
+}
+
+.sfir-combobox-search-icon {
+  pointer-events: none;
+}
+
+.sfir-inline-toggle {
+  width: auto;
+  align-items: center;
+}
+
+.sfir-inline-toggle .slds-form-element__label {
+  white-space: nowrap;
+  padding-block-start: 0;
+}
+
+.sfir-combobox-group-header {
+  padding-block: var(--slds-g-spacing-1, 0.25rem);
+}
+
+.slds-listbox__item + .slds-listbox__item > .sfir-combobox-group-header {
+  border-top: var(--slds-g-sizing-border-1) solid var(--slds-g-color-border-1);
+}
+
+.sfir-query-combobox-dropdown {
+  min-width: 100%;
+  width: max-content;
+  max-width: min(48rem, var(--sfir-query-dropdown-available-width, calc(100vw - 2rem)));
+  resize: vertical;
+}
+
+.sfir-combobox-body {
+  min-width: 0;
+}
+
+.sfir-query-badge {
+  flex-shrink: 0;
+}
+
+.sfir-query-item {
+  display: flex;
+  align-items: center;
+  gap: var(--slds-g-spacing-1, 0.25rem);
+  width: 100%;
+}
+
+.sfir-query-item code.sfir-query-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-family: Consolas, Monaco, "Andale Mono", "Ubuntu Mono", monospace;
+  font-size: var(--slds-g-font-scale-neg-1);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Override Prism Coy's semi-transparent white operator background on hovered/focused rows. */
+.sfir-query-combobox-dropdown .sfir-query-text .token {
+  background: none;
+}
+
+.sfir-query-combobox-dropdown .token.sobject {
+  color: light-dark(
+    var(--slds-g-color-palette-purple-40),
+    var(--slds-g-color-palette-purple-60)
+  );
+}
+
+.sfir-query-combobox-dropdown .sfir-search-match {
+  background-color: light-dark(
+    var(--slds-g-color-palette-yellow-90),
+    var(--slds-g-color-palette-yellow-30)
+  );
+  color: var(--slds-g-color-neutral-base-10);
+  border-radius: var(--slds-g-radius-border-1);
+}
+
+.sfir-combobox-delete {
+  flex-shrink: 0;
+  align-self: center;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.sfir-combobox-option:hover .sfir-combobox-delete,
+.sfir-combobox-option.slds-has-focus .sfir-combobox-delete {
+  opacity: 1;
 }

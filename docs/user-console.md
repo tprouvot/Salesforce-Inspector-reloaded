@@ -78,12 +78,12 @@ To hide the button, go to the extension's **Options**, then **Show buttons**, an
 | Email | Yes | |
 | Username | Yes | Comes from the email when **Use email as username** is on. |
 | Alias | Yes | Fills in from the name (first initial and last name, up to 8 characters). Type to change it; clear it to go back to the automatic value. |
-| Nickname | Yes | Fills in from the email. Type to change it. |
+| Nickname | Yes | Generated as `User` followed by 16 digits. Type to change it. |
 | Federation ID | No | For single sign-on. |
 | Additional fields | Depends | One column per added or required User field. A row can override that column's default value. |
 | Status | | **Not created**, **Created** (with a link to the user), **Error**, or **Empty** for a blank row. |
 
-Names, alias and nickname keep following the email while you edit it. As soon as you type in one of them yourself, your value is kept.
+Names and alias keep following the email while you edit it. The generated nickname stays the same while you edit the row. As soon as you type in one of these yourself, your value is kept.
 
 ### Usernames
 
@@ -102,11 +102,12 @@ If a nickname you typed is taken, used twice in the list, or longer than 40 char
 **Required fields are added for you.** Fields your org marks as *Required* in their field definition appear in the **Add column** dialog with a *Required* badge, and as columns in the table.
 
 **How values work:**
-- **Add column:** add any other User field as a column, for example Department.
+- **Add column:** add any other User field as a column, for example Department. The list shows every User field. Unavailable ones are greyed out and tagged **In table**, **Always active**, **Read-only** or **Not supported**.
+- **Profile and role:** add `Profile.Name` or `UserRole.Name` to pick a different profile or role by name for some users. `ProfileId` and `UserRoleId` are also available if you have record Ids. A row's value overrides the settings panel, and a name wins over an Id. Locale fields can be added the same way.
 - **Default value:** set an optional value for all users beneath each selected column in the dialog. Enter a value in an individual row only when it should be different.
 - **Remove:** remove optional columns from the dialog. Required columns cannot be removed.
-- **Inputs:** they match the field type. Picklists and checkboxes are lists, dates have a date picker, and lookups take a record Id.
-- **Clone:** a column's default starts with the source user's value.
+- **Inputs:** they match the field type. Picklists and checkboxes are lists with the default already selected, dates have a date picker, and lookups take a record Id.
+- **Clone:** a column's default starts with the source user's value. Profile, role and locale columns follow the settings panel instead.
 
 **Fields required by a validation rule can't be detected in advance.** If creating fails because of one, the results show **Salesforce requires fields that aren't in the table** with **Add as column**. Fill it in and review again.
 
@@ -114,7 +115,7 @@ If a nickname you typed is taken, used twice in the list, or longer than 40 char
 
 Select **Paste rows** and paste rows copied from Excel or Google Sheets.
 
-- **With a header row:** columns can be in any order. Common names like *First Name*, *Surname* or *Email Address* are recognized, and so is any User field API name, such as `Title` or `Department`. Those fields are added as columns.
+- **With a header row:** columns can be in any order. Common names like *First Name*, *Surname* or *Email Address* are recognized, and so is the API name or label of any User field you can set, such as `Title` or `Department`. Use the API name if two fields share a label. Those fields are added as columns. `Profile.Name` and `UserRole.Name` (or `Profile` and `Role`) take names.
 - **Without a header row:** the order is first name, last name, email, username, alias, federation ID.
 - **Formats:** tab-separated (what spreadsheets copy), comma-separated or semicolon-separated.
 - **Ignored columns:** columns that aren't recognized are listed and left out.
@@ -242,7 +243,7 @@ Undo shows what it will do first. It then reactivates users, restores their acce
 **Act on the differences:**
 - **Copy …'s access to others:** opens Assign with whatever the others are missing. Review it there before running.
 - **Clone …:** opens Clone with the baseline user.
-- **Export CSV:** downloads what you see.
+- **CSV:** downloads what you see.
 
 [Back to top](#user-console)
 
@@ -267,7 +268,7 @@ Tick users, or the header box to select every visible row, then:
 | **Compare** | Opens Compare with the selected users (2 to 10). |
 | **Assign access** | Opens Assign with the selected users. |
 | **Remove** | Opens Remove with the selected users. When you searched for permission sets, groups, queues or licenses, they're already selected for removal. |
-| **Export CSV** | Downloads the visible results. |
+| **CSV** | Downloads the visible results. |
 
 [Back to top](#user-console)
 
@@ -340,7 +341,7 @@ When it's done:
 
 - **Notification:** a short message in the corner says how it went.
 - **Results window:** lists every step as **Done**, **Failed** or **Skipped**, with the reason for any failure. Filter it with the buttons at the top.
-- **Export CSV:** keeps a record of the results.
+- **CSV:** keeps a record of the results.
 
 **If something failed:** fix it and select **Review** again. Only what's still missing runs. Users already created aren't created again, and access they already have is skipped.
 
@@ -376,7 +377,7 @@ The review warns you if something is missing.
 
 - **Direct membership only:** Who has access and Compare show direct members of public groups and queues, not membership through roles or nested groups.
 - **Internal users only:** Experience Cloud and portal users can't be created.
-- **Validation rules:** fields they require can't be detected in advance; see [Extra and required fields](#extra-and-required-fields).
+- **Validation rules:** fields they require can't be detected in advance; see [Additional and required columns](#additional-and-required-columns).
 - **Quick Access Menu:** this preference isn't copied when cloning.
 - **Templates:** they belong to one org and one browser.
 - **Undo:** only the most recent removal can be undone from the banner.
@@ -400,7 +401,7 @@ The review warns you if something is missing.
 | Undo can't reactivate a user | No license seats are free. | Free a seat, then select **Undo** again. |
 | A password reset fails | The user is inactive or only signs in through single sign-on. | Activate them first, or reset through your identity provider. |
 | No welcome email arrives | Mail filtering, or the org's email deliverability is set to *No access*. | Check **Setup > Deliverability**, then send a password reset from Assign. |
-| "Some data couldn't be loaded" | One kind of data couldn't be read, usually because of permissions. | The rest of the page still works. |
+| "Some data couldn't be loaded" | A list couldn't be read, often because of permissions. | Select its search box again to retry. Clone, templates and Review stop if they need a list that can't be loaded. |
 | The page stays on the loading spinner | A script error. | Open the browser console and report the error. |
 
 [Back to top](#user-console)

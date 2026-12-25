@@ -109,6 +109,7 @@ function createMockOrg() {
     permissionSetAssignments: [{Id: "0Pa000000000001AAA", AssigneeId: ID.ada, PermissionSetId: ID.salesPs}],
     groupMembers: [{Id: "011000000000001AAA", UserOrGroupId: ID.ada, GroupId: ID.group}],
     writes: [],
+    queries: [],
     seq: 100
   };
 }
@@ -144,7 +145,7 @@ function queryRecords(org, soql) {
       }
       return inValues(soql, "Id").map(Id => ({Id}));
     case "PermissionSetAssignment": {
-      if (soql.includes("PermissionSetGroupId != null")) {
+      if (soql.includes("PermissionSetGroupId != null") && !soql.includes(" OR ")) {
         return [];
       }
       const byPermissionSet = equalsValue(soql, "PermissionSetId");
@@ -159,7 +160,8 @@ function queryRecords(org, soql) {
       const members = inValues(soql, "UserOrGroupId");
       return org.groupMembers.filter(m =>
         (byGroup ? m.GroupId === byGroup : members.includes(m.UserOrGroupId))
-        && (!type || GROUPS.find(g => g.Id === m.GroupId)?.Type === type));
+        && (!type || GROUPS.find(g => g.Id === m.GroupId)?.Type === type))
+        .map(m => ({...m, Group: {Type: GROUPS.find(g => g.Id === m.GroupId)?.Type}}));
     }
     case "UserLogin":
       return inValues(soql, "UserId").map((UserId, i) => ({Id: "060" + String(i + 1).padStart(12, "0") + "AAA", UserId, IsFrozen: false}));
@@ -211,7 +213,9 @@ async function handleRest(org, route) {
     return json(route, {sobjects: [{name: "Account", label: "Account", layoutable: true, queryable: true, custom: false}]});
   }
   if (path.includes("/query")) {
-    const records = queryRecords(org, url.searchParams.get("q") || "");
+    const soql = url.searchParams.get("q") || "";
+    org.queries.push(soql);
+    const records = queryRecords(org, soql);
     return json(route, {totalSize: records.length, done: true, records});
   }
   if (path.endsWith("/composite/sobjects")) {
@@ -338,6 +342,13 @@ test.describe("User Console", () => {
     return page.locator(`.uc-edit-table input[aria-label='${label}']`).nth(row);
   }
 
+  async function setDefault(page, prefix, name, value) {
+    await page.getByRole("button", {name: "Add column", exact: true}).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator(`#${prefix}-default-${name}`).selectOption(value);
+    await dialog.getByRole("button", {name: "Done", exact: true}).click();
+  }
+
   async function review(page) {
     await page.getByRole("button", {name: "Review", exact: true}).click();
     const dialog = page.getByRole("dialog");
@@ -349,7 +360,7 @@ test.describe("User Console", () => {
   async function fillNewUser(page, email) {
     await pick(page, "uc-create-profile", "Standard User");
     await cell(page, "Email").fill(email);
-    await page.locator("#uc-create-default-Business_Unit__c").selectOption("EMEA");
+    await setDefault(page, "uc-create", "Business_Unit__c", "EMEA");
   }
 
   test("Load page with all tabs and org defaults", async ({page, extensionId}) => {
@@ -363,7 +374,6 @@ test.describe("User Console", () => {
     await expect(page.locator("#uc-create-TimeZoneSidKey")).toHaveValue("Europe/Paris");
     await expect(page.locator("#uc-create-approval-emails")).toHaveValue("approver");
     // The org's required custom field is asked for
-    await expect(page.getByRole("heading", {name: "Extra fields (1)"})).toBeVisible();
     await expect(page.locator("th", {hasText: "Business Unit"})).toBeVisible();
   });
 
@@ -374,7 +384,7 @@ test.describe("User Console", () => {
     await expect(cell(page, "FirstName")).toHaveValue("Ada");
     await expect(cell(page, "LastName")).toHaveValue("King");
     await expect(cell(page, "Alias")).toHaveValue("aking");
-    await expect(cell(page, "Nickname")).toHaveValue("ada.king");
+    await expect(cell(page, "Nickname")).toHaveValue(/^User\d{16}$/);
     await expect(page.locator(".uc-status-text").first()).toHaveText("Not created");
 
     // A nickname you type is kept when the email changes
@@ -395,7 +405,7 @@ test.describe("User Console", () => {
     await expect(page.getByText("Business Unit is required.")).toBeVisible();
     await dialog.getByRole("button", {name: "Cancel", exact: true}).click();
 
-    await page.locator("#uc-create-default-Business_Unit__c").selectOption("EMEA");
+    await setDefault(page, "uc-create", "Business_Unit__c", "EMEA");
     const ready = await review(page);
     await expect(ready.getByRole("button", {name: "Create 1 user"})).toBeEnabled();
   });
@@ -440,6 +450,52 @@ test.describe("User Console", () => {
     expect(reset.body).toContain("<triggerUserEmail>true</triggerUserEmail>");
   });
 
+  test("Add column disables fields that can't be set", async ({page, extensionId}) => {
+    await openUserConsole(page, extensionId);
+    await page.getByRole("button", {name: "Add column", exact: true}).click();
+    await page.locator("#uc-create-modal-add-field").click();
+
+    const options = page.locator("#uc-create-modal-add-field-listbox [role='option']");
+    for (const apiName of ["IsActive", "Name (standard)", "Username"]) {
+      await expect(options.filter({hasText: apiName}).first()).toHaveAttribute("aria-disabled", "true");
+    }
+    await expect(options.filter({hasText: "UserRole.Name"})).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("Profile and role by name override the left panel", async ({page, extensionId}) => {
+    await openUserConsole(page, extensionId);
+    await page.getByRole("button", {name: "Add column", exact: true}).click();
+    await pick(page, "uc-create-modal-add-field", "Profile.Name");
+    await pick(page, "uc-create-modal-add-field", "UserRole.Name");
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("[id='uc-create-default-Profile.Name']").selectOption({label: "Standard User"});
+    await dialog.locator("[id='uc-create-default-UserRole.Name']").selectOption({label: "CEO"});
+    await dialog.locator("#uc-create-default-Business_Unit__c").selectOption("EMEA");
+    await dialog.getByRole("button", {name: "Done", exact: true}).click();
+    await cell(page, "Email").fill("ada.king@example.com");
+
+    const confirm = await review(page);
+    await confirm.getByRole("button", {name: "Create 1 user"}).click();
+    await expect(confirm).toContainText("1 user created");
+
+    const create = org.writes.find(w => w.operation === "create");
+    expect(create.body).toContain(`<ProfileId>${ID.profile}</ProfileId>`);
+    expect(create.body).toContain(`<UserRoleId>${ID.role}</UserRoleId>`);
+  });
+
+  test("Query lists only when they're first used", async ({page, extensionId}) => {
+    await openUserConsole(page, extensionId);
+    await expect(page.locator("#uc-create-TimeZoneSidKey")).toHaveValue("Europe/Paris");
+    const count = object => org.queries.filter(q => new RegExp(`FROM ${object}\\b`).test(q)).length;
+    for (const object of ["Profile", "UserRole", "PermissionSet", "PermissionSetGroup", "Group", "PackageLicense"]) {
+      expect(count(object)).toBe(0);
+    }
+
+    await pick(page, "uc-create-profile", "Standard User");
+    expect(count("Profile")).toBe(1);
+    expect(count("UserRole")).toBe(0);
+  });
+
   test("Paste users from a spreadsheet", async ({page, extensionId}) => {
     await openUserConsole(page, extensionId);
 
@@ -467,8 +523,21 @@ test.describe("User Console", () => {
     await expect(page.locator(".slds-pill", {hasText: "Sales PS"})).toBeVisible();
     await expect(page.locator(".slds-pill", {hasText: "All Sales"})).toBeVisible();
     await expect(page.locator("#uc-clone-approval-emails")).toHaveValue("delegate");
+    await page.getByRole("button", {name: "Add column", exact: true}).click();
     await expect(page.locator("#uc-clone-default-Business_Unit__c")).toHaveValue("EMEA");
+    await page.getByRole("dialog").getByRole("button", {name: "Done", exact: true}).click();
     await expect(page.getByRole("heading", {name: /User settings \(\d+ copied\)/})).toBeVisible();
+  });
+
+  test("Read each assignment object once", async ({page, extensionId}) => {
+    await openUserConsole(page, extensionId);
+    await openTab(page, "Clone");
+    await pick(page, "uc-clone-source", "Ada Lovelace");
+    await expect(page.locator(".slds-pill", {hasText: "All Sales"})).toBeVisible();
+
+    for (const object of ["PermissionSetAssignment", "GroupMember"]) {
+      expect(org.queries.filter(q => new RegExp(`FROM ${object}\\b`).test(q))).toHaveLength(1);
+    }
   });
 
   test("Assign skips access a user already has", async ({page, extensionId}) => {

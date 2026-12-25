@@ -134,21 +134,156 @@ function seatsText(total, used) {
   return `${available(total, used)} of ${total} available`;
 }
 
-// TODO: Cache per-org reference data with DataCache (profiles, roles, permission sets, groups, User describe)
-// so later visits show cached data immediately and refresh in the background. License seat counts are already
-// re-read at every review.
-async function loadReferenceData(userInfoPromise) {
-  const warnings = [];
-  const safe = async (label, promise) => {
-    try {
-      return await promise;
-    } catch (err) {
-      console.error(label, err);
-      warnings.push(`Couldn't load ${label}: ${err.message}`);
-      return [];
+const DATA_LOADERS = {
+  profiles: async ref => {
+    const profiles = await queryAll("SELECT Id, Name, UserLicenseId, UserLicense.Name, UserType FROM Profile ORDER BY Name");
+    for (const p of profiles) {
+      ref.profiles.set(p.Id, {id: p.Id, label: p.Name, sub: p.UserLicense?.Name || "", licenseId: p.UserLicenseId, userType: p.UserType, raw: p});
     }
-  };
+  },
+  roles: async ref => {
+    const roles = await queryAll("SELECT Id, Name, DeveloperName, ParentRoleId FROM UserRole WHERE PortalType = 'None' ORDER BY Name");
+    for (const r of roles) {
+      ref.roles.set(r.Id, {id: r.Id, label: r.Name, sub: r.DeveloperName, raw: r});
+    }
+  },
+  userLicenses: async ref => {
+    for (const l of await queryAll("SELECT Id, Name, MasterLabel, TotalLicenses, UsedLicenses, Status FROM UserLicense")) {
+      ref.userLicenses.set(l.Id, l);
+    }
+  },
+  psl: async ref => {
+    const psls = await queryAll("SELECT Id, MasterLabel, DeveloperName, TotalLicenses, UsedLicenses, Status, ExpirationDate FROM PermissionSetLicense ORDER BY MasterLabel");
+    for (const l of psls) {
+      ref.items.psl.set(l.Id, {
+        id: l.Id,
+        label: l.MasterLabel,
+        sub: seatsText(l.TotalLicenses, l.UsedLicenses),
+        badge: l.Status && l.Status !== "Active" ? l.Status : null,
+        available: available(l.TotalLicenses, l.UsedLicenses),
+        raw: l
+      });
+    }
+  },
+  ps: async ref => {
+    const [permSets] = await Promise.all([
+      queryAll("SELECT Id, Name, Label, NamespacePrefix, LicenseId, Type, Description FROM PermissionSet WHERE IsOwnedByProfile = false AND PermissionSetGroupId = null ORDER BY Label"),
+      // Only used to name each permission set's license, so a failure isn't fatal.
+      Promise.allSettled([ensureData(ref, "userLicenses"), ensureData(ref, "psl")])
+    ]);
+    for (const ps of permSets) {
+      const licenseLabel = ps.LicenseId
+        ? (ref.userLicenses.get(ps.LicenseId)?.Name || ref.items.psl.get(ps.LicenseId)?.label || null)
+        : null;
+      ref.items.ps.set(ps.Id, {
+        id: ps.Id,
+        label: ps.Label,
+        sub: (ps.NamespacePrefix ? ps.NamespacePrefix + "__" : "") + ps.Name + (licenseLabel ? " (" + licenseLabel + ")" : ""),
+        badge: ps.Type === "Session" ? "Session" : null,
+        licenseId: ps.LicenseId,
+        raw: ps
+      });
+    }
+  },
+  psg: async ref => {
+    const psgs = await queryAll("SELECT Id, DeveloperName, MasterLabel, NamespacePrefix, Status, Description FROM PermissionSetGroup ORDER BY MasterLabel");
+    for (const g of psgs) {
+      ref.items.psg.set(g.Id, {
+        id: g.Id,
+        label: g.MasterLabel,
+        sub: (g.NamespacePrefix ? g.NamespacePrefix + "__" : "") + g.DeveloperName,
+        badge: g.Status && g.Status !== "Updated" ? g.Status : null,
+        raw: g
+      });
+    }
+  },
+  group: async ref => {
+    const groups = await queryAll("SELECT Id, Name, DeveloperName, Type FROM Group WHERE Type IN ('Regular', 'Queue') ORDER BY Name");
+    for (const g of groups) {
+      const target = g.Type === "Queue" ? ref.items.queue : ref.items.group;
+      target.set(g.Id, {id: g.Id, label: g.Name || g.DeveloperName, sub: g.DeveloperName, raw: g});
+    }
+  },
+  pkg: async ref => {
+    const packages = await queryAll("SELECT Id, NamespacePrefix, AllowedLicenses, UsedLicenses, Status, ExpirationDate FROM PackageLicense ORDER BY NamespacePrefix");
+    for (const p of packages) {
+      // Site-wide licenses (AllowedLicenses = -1) apply to everyone and can't be assigned.
+      if (p.AllowedLicenses === -1) {
+        continue;
+      }
+      ref.items.pkg.set(p.Id, {
+        id: p.Id,
+        label: p.NamespacePrefix || p.Id,
+        sub: seatsText(p.AllowedLicenses, p.UsedLicenses),
+        badge: p.Status && p.Status !== "Active" ? p.Status : null,
+        available: available(p.AllowedLicenses, p.UsedLicenses),
+        raw: p
+      });
+    }
+  },
+  permissions: async ref => {
+    const [access] = await queryAll("SELECT PermissionsManageUsers, PermissionsAssignPermissionSets, PermissionsManageInternalUsers FROM UserPermissionAccess");
+    if (access) {
+      ref.permissions = {
+        manageUsers: access.PermissionsManageUsers !== false || access.PermissionsManageInternalUsers === true,
+        assignPermissionSets: access.PermissionsAssignPermissionSets !== false || access.PermissionsManageUsers === true,
+        known: true
+      };
+    }
+  }
+};
 
+const DATA_LABELS = {
+  profiles: "Profiles", roles: "Roles", userLicenses: "User licenses", psl: "Permission set licenses", ps: "Permission sets",
+  psg: "Permission set groups", group: "Groups and queues", pkg: "Package licenses", permissions: "Your permissions"
+};
+
+// Queues come from the same query as public groups.
+const dataKey = key => key === "queue" ? "group" : key;
+
+/** Fetches each list once. A failed fetch is forgotten, so the next call retries. */
+function ensureData(ref, ...keys) {
+  return Promise.all([...new Set(keys.map(dataKey))].map(key => {
+    if (!ref.loads.has(key)) {
+      delete ref.errors[key];
+      ref.loads.set(key, DATA_LOADERS[key](ref).then(() => {
+        ref.loaded.add(key);
+        ref.onChange();
+      }, err => {
+        console.error(key, err);
+        ref.loads.delete(key);
+        ref.errors[key] = err.message;
+        ref.onChange();
+        throw err;
+      }));
+      ref.onChange();
+    }
+    return ref.loads.get(key);
+  }));
+}
+
+/** For inputs: the failure is shown from ref.errors. */
+function requestData(ref, ...keys) {
+  if (ref) {
+    ensureData(ref, ...keys).catch(() => {});
+  }
+}
+
+function isLoaded(ref, key) {
+  return !!ref?.loaded.has(dataKey(key));
+}
+
+function lookupState(ref, key) {
+  return {
+    loading: !!ref && ref.loads.has(dataKey(key)) && !isLoaded(ref, key),
+    loadError: ref?.errors[dataKey(key)],
+    onOpen: () => requestData(ref, key)
+  };
+}
+
+// TODO: Cache the lists above per org with DataCache so later visits can reuse them.
+// License seat counts must still be re-read at review.
+async function loadReferenceData(userInfoPromise) {
   const currentUserPromise = (userInfoPromise
     ? Promise.resolve(userInfoPromise).then(info => info?.userId || null)
     : sfConn.soap(sfConn.wsdl(apiVersion, "Partner"), "getUserInfo", {}).then(info => info?.userId || null)
@@ -160,90 +295,11 @@ async function loadReferenceData(userInfoPromise) {
     return null;
   });
 
-  const [
-    userDescribe,
-    profiles, roles, userLicenses, psls, permSets, psgs, groups, packages, permAccess,
-    orgRows, currentUser
-  ] = await Promise.all([
+  const [userDescribe, orgRows, currentUser] = await Promise.all([
     sfConn.rest(`${api()}/sobjects/User/describe`),
-    safe("profiles", queryAll("SELECT Id, Name, UserLicenseId, UserLicense.Name, UserType FROM Profile ORDER BY Name")),
-    safe("roles", queryAll("SELECT Id, Name, DeveloperName, ParentRoleId FROM UserRole WHERE PortalType = 'None' ORDER BY Name")),
-    safe("user licenses", queryAll("SELECT Id, Name, MasterLabel, TotalLicenses, UsedLicenses, Status FROM UserLicense")),
-    safe("permission set licenses", queryAll("SELECT Id, MasterLabel, DeveloperName, TotalLicenses, UsedLicenses, Status, ExpirationDate FROM PermissionSetLicense ORDER BY MasterLabel")),
-    safe("permission sets", queryAll("SELECT Id, Name, Label, NamespacePrefix, LicenseId, Type, Description FROM PermissionSet WHERE IsOwnedByProfile = false AND PermissionSetGroupId = null ORDER BY Label")),
-    safe("permission set groups", queryAll("SELECT Id, DeveloperName, MasterLabel, NamespacePrefix, Status, Description FROM PermissionSetGroup ORDER BY MasterLabel")),
-    safe("groups and queues", queryAll("SELECT Id, Name, DeveloperName, Type FROM Group WHERE Type IN ('Regular', 'Queue') ORDER BY Name")),
-    safe("package licenses", queryAll("SELECT Id, NamespacePrefix, AllowedLicenses, UsedLicenses, Status, ExpirationDate FROM PackageLicense ORDER BY NamespacePrefix")),
-    safe("your permissions", queryAll("SELECT PermissionsManageUsers, PermissionsAssignPermissionSets, PermissionsManageInternalUsers FROM UserPermissionAccess")),
     queryAll("SELECT DefaultLocaleSidKey, TimeZoneSidKey, LanguageLocaleKey FROM Organization").catch(() => [null]),
     currentUserPromise
   ]);
-
-  const userLicenseMap = new Map(userLicenses.map(l => [l.Id, l]));
-  const pslMap = new Map(psls.map(l => [l.Id, l]));
-
-  const items = {ps: new Map(), psg: new Map(), psl: new Map(), group: new Map(), queue: new Map(), pkg: new Map()};
-
-  for (const ps of permSets) {
-    const licenseLabel = ps.LicenseId
-      ? (userLicenseMap.get(ps.LicenseId)?.Name || pslMap.get(ps.LicenseId)?.MasterLabel || null)
-      : null;
-    items.ps.set(ps.Id, {
-      id: ps.Id,
-      label: ps.Label,
-      sub: (ps.NamespacePrefix ? ps.NamespacePrefix + "__" : "") + ps.Name + (licenseLabel ? " (" + licenseLabel + ")" : ""),
-      badge: ps.Type === "Session" ? "Session" : null,
-      licenseId: ps.LicenseId,
-      raw: ps
-    });
-  }
-  for (const g of psgs) {
-    items.psg.set(g.Id, {
-      id: g.Id,
-      label: g.MasterLabel,
-      sub: (g.NamespacePrefix ? g.NamespacePrefix + "__" : "") + g.DeveloperName,
-      badge: g.Status && g.Status !== "Updated" ? g.Status : null,
-      raw: g
-    });
-  }
-  for (const l of psls) {
-    items.psl.set(l.Id, {
-      id: l.Id,
-      label: l.MasterLabel,
-      sub: seatsText(l.TotalLicenses, l.UsedLicenses),
-      badge: l.Status && l.Status !== "Active" ? l.Status : null,
-      available: available(l.TotalLicenses, l.UsedLicenses),
-      raw: l
-    });
-  }
-  for (const g of groups) {
-    const target = g.Type === "Queue" ? items.queue : items.group;
-    target.set(g.Id, {id: g.Id, label: g.Name || g.DeveloperName, sub: g.DeveloperName, raw: g});
-  }
-  for (const p of packages) {
-    // Site-wide licenses (AllowedLicenses = -1) apply to everyone and can't be assigned.
-    if (p.AllowedLicenses === -1) {
-      continue;
-    }
-    items.pkg.set(p.Id, {
-      id: p.Id,
-      label: p.NamespacePrefix || p.Id,
-      sub: seatsText(p.AllowedLicenses, p.UsedLicenses),
-      badge: p.Status && p.Status !== "Active" ? p.Status : null,
-      available: available(p.AllowedLicenses, p.UsedLicenses),
-      raw: p
-    });
-  }
-
-  const profileMap = new Map(profiles.map(p => [p.Id, {
-    id: p.Id,
-    label: p.Name,
-    sub: p.UserLicense?.Name || "",
-    licenseId: p.UserLicenseId,
-    userType: p.UserType,
-    raw: p
-  }]));
-  const roleMap = new Map(roles.map(r => [r.Id, {id: r.Id, label: r.Name, sub: r.DeveloperName, raw: r}]));
 
   const fieldsByName = new Map(userDescribe.fields.map(f => [f.name, f]));
   const org = orgRows[0] || null;
@@ -255,26 +311,22 @@ async function loadReferenceData(userInfoPromise) {
     EmailEncodingKey: currentUser?.EmailEncodingKey || "UTF-8"
   };
 
-  const access = permAccess[0] || {};
-  const permissions = {
-    manageUsers: access.PermissionsManageUsers !== false || access.PermissionsManageInternalUsers === true,
-    assignPermissionSets: access.PermissionsAssignPermissionSets !== false || access.PermissionsManageUsers === true,
-    known: permAccess.length > 0
-  };
-
   return {
-    items,
-    profiles: profileMap,
-    roles: roleMap,
-    userLicenses: userLicenseMap,
+    items: {ps: new Map(), psg: new Map(), psl: new Map(), group: new Map(), queue: new Map(), pkg: new Map()},
+    profiles: new Map(),
+    roles: new Map(),
+    userLicenses: new Map(),
     userDescribe,
     fieldsByName,
     systemPermissionFields: null,
     systemPermissionFieldsPromise: null,
     currentUser,
     localeDefaults,
-    permissions,
-    warnings
+    permissions: {manageUsers: true, assignPermissionSets: true, known: false},
+    loads: new Map(),
+    loaded: new Set(),
+    errors: {},
+    onChange: () => {}
   };
 }
 
@@ -297,11 +349,12 @@ async function ensureSystemPermissionFields(ref) {
   return ref.systemPermissionFieldsPromise;
 }
 
-async function refreshLicenseCounts(ref) {
+async function refreshLicenseCounts(ref, keys) {
+  const read = (key, soql) => keys.includes(key) ? queryAll(soql) : [];
   const [userLicenses, psls, packages] = await Promise.all([
-    queryAll("SELECT Id, TotalLicenses, UsedLicenses FROM UserLicense"),
-    queryAll("SELECT Id, TotalLicenses, UsedLicenses FROM PermissionSetLicense"),
-    queryAll("SELECT Id, AllowedLicenses, UsedLicenses FROM PackageLicense")
+    read("userLicenses", "SELECT Id, TotalLicenses, UsedLicenses FROM UserLicense"),
+    read("psl", "SELECT Id, TotalLicenses, UsedLicenses FROM PermissionSetLicense"),
+    read("pkg", "SELECT Id, AllowedLicenses, UsedLicenses FROM PackageLicense")
   ]);
   for (const l of userLicenses) {
     const known = ref.userLicenses.get(l.Id);
@@ -421,7 +474,7 @@ function columnMeta(ref, name) {
   const items = [...ref[column.items].values()];
   const isDuplicate = item => items.some(o => o !== item && o.label === item.label);
   return {
-    name, label: name, type: "picklist", createable: true,
+    name, label: name, type: "picklist", createable: true, loading: !isLoaded(ref, column.items) && !ref.errors[column.items],
     picklistValues: items.map(o => ({value: o.id, label: isDuplicate(o) ? `${o.label} (${o.sub})` : o.label, active: true}))
   };
 }
@@ -544,6 +597,22 @@ async function loadUsers(userIds, extraFields = []) {
   return new Map(records.map(u => [u.Id, u]));
 }
 
+// Categories that live on the same object, read with one query when both are wanted.
+const MERGED_ASSIGNMENTS = [
+  {
+    keys: ["ps", "psg"], sobject: "PermissionSetAssignment", userField: "AssigneeId",
+    fields: ["PermissionSetId", "PermissionSetGroupId"],
+    where: "(PermissionSetGroupId != null OR PermissionSet.IsOwnedByProfile = false)",
+    keyOf: r => r.PermissionSetGroupId ? "psg" : "ps"
+  },
+  {
+    keys: ["group", "queue"], sobject: "GroupMember", userField: "UserOrGroupId",
+    fields: ["GroupId", "Group.Type"],
+    where: "Group.Type IN ('Regular', 'Queue')",
+    keyOf: r => r.Group.Type === "Queue" ? "queue" : "group"
+  }
+];
+
 /**
  * Loads assignments for many users at once.
  * Returns Map(userId -> {ps: Map(itemId -> assignmentId), psg: ..., ...}).
@@ -551,13 +620,25 @@ async function loadUsers(userIds, extraFields = []) {
 async function loadAssignments(userIds, categories = CATEGORY_ORDER) {
   const ids = [...new Set(userIds.map(to18))];
   const result = new Map(ids.map(id => [id, emptyAssignmentMap()]));
-  await Promise.all(categories.map(async key => {
-    const c = CATEGORIES[key];
+  const single = new Set(categories);
+  const queries = [];
+  for (const merged of MERGED_ASSIGNMENTS) {
+    if (merged.keys.every(key => single.has(key))) {
+      merged.keys.forEach(key => single.delete(key));
+      queries.push(merged);
+    }
+  }
+  for (const key of single) {
+    const {sobject, userField, itemField, where} = CATEGORIES[key];
+    queries.push({sobject, userField, fields: [itemField], where, keyOf: () => key});
+  }
+  await Promise.all(queries.map(async ({sobject, userField, fields, where, keyOf}) => {
     const records = await queryIn(ids, inList =>
-      `SELECT Id, ${c.userField}, ${c.itemField} FROM ${c.sobject} WHERE ${c.userField} IN (${inList})${c.where ? " AND " + c.where : ""}`
+      `SELECT Id, ${userField}, ${fields.join(", ")} FROM ${sobject} WHERE ${userField} IN (${inList})${where ? " AND " + where : ""}`
     );
     for (const r of records) {
-      result.get(r[c.userField])?.[key].set(r[c.itemField], r.Id);
+      const key = keyOf(r);
+      result.get(r[userField])?.[key].set(r[CATEGORIES[key].itemField], r.Id);
     }
   }));
   return result;
@@ -874,11 +955,13 @@ function namesFromEmail(email) {
 }
 
 function suggestNickname(row) {
-  const local = (row.Email || "").trim().split("@")[0];
-  if (local) {
-    return local.slice(0, 34);
+  if (!row.Email && !row.FirstName && !row.LastName) {
+    return "";
   }
-  return row.FirstName || row.LastName ? suggestAlias(row.FirstName, row.LastName) : "";
+  if (/^User\d{16}$/.test(row.CommunityNickname)) {
+    return row.CommunityNickname;
+  }
+  return "User" + Date.now() + String(Math.floor(Math.random() * 1000)).padStart(3, "0");
 }
 
 const nicknameBase = suggestNickname;
@@ -967,7 +1050,23 @@ async function validateProvisioning({rows = [], targets = [], bundle, profileId,
   const newRows = rows.filter(r => !r.userId);
   const profileIdOf = row => row.extra?.ProfileId || profileId;
   const requiredFields = newRows.length ? requiredUserFields(ref) : [];
-  await refreshLicenseCounts(ref).catch(err => warnings.push("Couldn't refresh license counts: " + err.message));
+  const hasSets = bundle.ps.length > 0 || bundle.psg.length > 0;
+  const needed = [...new Set([
+    ...CATEGORY_ORDER.filter(key => bundle[key].length),
+    ...(hasSets ? ["psl"] : []),
+    ...(newRows.length ? ["profiles"] : [])
+  ])];
+  const seatLists = [
+    ...(newRows.length || hasSets ? ["userLicenses"] : []),
+    ...["psl", "pkg"].filter(key => needed.includes(key))
+  ];
+  const stale = seatLists.filter(key => isLoaded(ref, key));
+  await Promise.all([
+    ensureData(ref, ...needed),
+    ensureData(ref, "permissions").catch(() => {}),
+    ...seatLists.includes("userLicenses") ? [ensureData(ref, "userLicenses").catch(err => warnings.push("Couldn't load user licenses: " + err.message))] : []
+  ]);
+  await refreshLicenseCounts(ref, stale).catch(err => warnings.push("Couldn't refresh license counts: " + err.message));
 
   if (ref.permissions.known && !ref.permissions.manageUsers && newRows.length) {
     errors.push("Creating users requires the Manage Users permission.");
@@ -1373,6 +1472,9 @@ async function runProvisioning({newUsers = [], targets = [], bundle, ref, notify
 async function planRemoval({targets, bundle, removeAll, ref}) {
   const assignments = await loadAssignments(targets.map(t => t.Id));
   const plan = [];
+  const listed = REMOVE_ORDER.filter(key => targets.some(t =>
+    [...(assignments.get(t.Id)?.[key].keys() || [])].some(id => removeAll[key] || bundle[key].includes(id))));
+  await ensureData(ref, ...listed, ...(listed.includes("psl") ? ["ps"] : []));
   for (const key of REMOVE_ORDER) {
     const c = CATEGORIES[key];
     for (const t of targets) {
@@ -1652,7 +1754,13 @@ function parsePastedUsers(text, ref) {
   const delimiter = lines[0].includes("\t") ? "\t" : (lines[0].includes(";") && !lines[0].includes(",") ? ";" : ",");
   const first = splitLine(lines[0], delimiter).map(c => c.trim());
   const fieldNameLower = new Map([...ref.fieldsByName.values()].filter(f => f.createable && f.name !== "IsActive").map(f => [f.name.toLowerCase(), f.name]));
-  const mapHeader = cell => HEADER_ALIASES[cell.toLowerCase().replace(/[\s_-]/g, "")] || fieldNameLower.get(cell.toLowerCase()) || null;
+  const fieldLabelLower = new Map();
+  for (const name of fieldNameLower.values()) {
+    const label = ref.fieldsByName.get(name).label.toLowerCase();
+    fieldLabelLower.set(label, fieldLabelLower.has(label) ? null : name);
+  }
+  const mapHeader = cell => HEADER_ALIASES[cell.toLowerCase().replace(/[\s_-]/g, "")]
+    || fieldNameLower.get(cell.toLowerCase()) || fieldLabelLower.get(cell.toLowerCase()) || null;
   const mapped = first.map(mapHeader);
   const hasHeader = mapped.some(Boolean) && !first.some(c => isValidEmail(c));
   const columns = hasHeader ? mapped : POSITIONAL.slice(0, first.length);
@@ -1717,7 +1825,7 @@ function Button({label, onClick, variant = "neutral", icon, disabled, title, cla
     label) : label);
 }
 
-function Badge({label, variant}) {
+function Badge({label, variant, className = "slds-m-left_x-small"}) {
   if (!label) {
     return null;
   }
@@ -1728,7 +1836,7 @@ function Badge({label, variant}) {
     inverse: "slds-badge slds-badge_inverse",
     light: "slds-badge slds-badge_lightest"
   }[variant] || "slds-badge";
-  return h("span", {className: cls + " slds-m-left_x-small"}, label);
+  return h("span", {className: cls + " " + className}, label);
 }
 
 function Notice({variant = "info", title, children}) {
@@ -1756,7 +1864,7 @@ function Card({title, actions, children, className = "", footer, icon}) {
   return h("article", {className: "slds-card " + className},
     h("div", {className: "slds-card__header slds-grid"},
       h("header", {className: "slds-media slds-media_center slds-has-flexi-truncate"},
-        icon ? h("div", {className: "slds-media__figure"}, h(Icon, {name: icon, className: "slds-icon slds-icon_small slds-icon-text-default"})) : null,
+        icon ? h("div", {className: "slds-media__figure"}, h(Icon, {name: icon, className: "slds-icon slds-icon_x-small slds-icon-text-default"})) : null,
         h("div", {className: "slds-media__body"},
           h("h2", {className: "slds-card__header-title"}, h("span", {className: "slds-truncate"}, title))
         ),
@@ -1796,7 +1904,7 @@ class CollapsibleCard extends React.Component {
                 onClick: () => this.setState({open: !open})
               },
               h(Icon, {name: "chevrondown", className: "slds-button__icon uc-card-chevron"}),
-              icon ? h(Icon, {name: icon, className: "slds-icon slds-icon_small slds-icon-text-default uc-card-icon"}) : null,
+              icon ? h(Icon, {name: icon, className: "slds-icon slds-icon_x-small slds-icon-text-default uc-card-icon"}) : null,
               h("span", {className: "slds-truncate"}, title)
               )
             ),
@@ -1868,7 +1976,7 @@ function TextInput({label, value, onChange, id, placeholder, required, type = "t
  * Input that fits a User field's type: picklist and checkbox fields get a list, dates a date picker,
  * everything else a text box. compact = borderless-width version for table cells.
  */
-function FieldInput({field, value, onChange, id, placeholder, compact, disabled, label}) {
+function FieldInput({field, value, onChange, id, placeholder, compact, disabled, label, onOpen}) {
   const v = value === null || value === undefined ? "" : String(value);
   let control;
   if (field?.type === "picklist" || field?.type === "boolean") {
@@ -1878,8 +1986,8 @@ function FieldInput({field, value, onChange, id, placeholder, compact, disabled,
     const preset = v ? null : options.find(o => o.label === placeholder);
     const shown = preset?.value || v;
     control = h("div", {className: "slds-select_container"},
-      h("select", {className: "slds-select" + (compact ? " uc-cell-input" : ""), id, value: shown, disabled, "aria-label": label || field.label, onChange: e => onChange(e.target.value)},
-        preset ? null : h("option", {value: ""}, placeholder ? `Default: ${placeholder}` : "None"),
+      h("select", {className: "slds-select" + (compact ? " uc-cell-input" : ""), id, value: shown, disabled, onFocus: onOpen, "aria-label": label || field.label, onChange: e => onChange(e.target.value)},
+        preset ? null : h("option", {value: ""}, field.loading ? "Loading…" : placeholder ? `Default: ${placeholder}` : "None"),
         v && !options.some(o => o.value === v) ? h("option", {value: v}, v) : null,
         options.map(o => h("option", {key: o.value, value: o.value}, o.label))
       ));
@@ -1947,6 +2055,12 @@ class Lookup extends React.Component {
     };
   }
 
+  componentDidUpdate(prev) {
+    if (!this.props.search && this.state.open && prev.options?.length !== this.props.options?.length) {
+      this.setState({...this.computeLocal(this.state.term), active: 0});
+    }
+  }
+
   componentWillUnmount() {
     clearTimeout(this.timer);
     clearTimeout(this.blurTimer);
@@ -2000,6 +2114,7 @@ class Lookup extends React.Component {
   onFocus() {
     // Leaving and coming back quickly would otherwise let the earlier blur close the list just reopened.
     clearTimeout(this.blurTimer);
+    this.props.onOpen?.();
     if (!this.props.search) {
       this.setState({...this.computeLocal(this.state.term), open: true, active: 0});
     }
@@ -2054,9 +2169,11 @@ class Lookup extends React.Component {
 
   render() {
     const {id, label, placeholder, disabled, required, help} = this.props;
-    const {term, open, results, total, active, loading, error} = this.state;
+    const {term, open, results, total, active} = this.state;
+    const loading = this.state.loading || this.props.loading;
+    const error = this.state.error || this.props.loadError;
     const listId = id + "-listbox";
-    const showDropdown = open && (results.length > 0 || loading || term.length > 0);
+    const showDropdown = open && (results.length > 0 || loading || term.length > 0 || !!this.props.loadError);
     return h("div", {className: "slds-form-element"},
       label ? h("label", {className: "slds-form-element__label", htmlFor: id},
         required ? h("abbr", {className: "slds-required", title: "required"}, "*") : null, label) : null,
@@ -2080,6 +2197,11 @@ class Lookup extends React.Component {
                 value: term,
                 onChange: e => this.onInput(e.target.value),
                 onFocus: () => this.onFocus(),
+                onClick: () => {
+                  if (!this.props.search && (!open || this.props.loadError)) {
+                    this.onFocus();
+                  }
+                },
                 onBlur: () => this.onBlur(),
                 onKeyDown: e => this.onKeyDown(e)
               }),
@@ -2096,10 +2218,10 @@ class Lookup extends React.Component {
             },
               h("ul", {className: "slds-listbox slds-listbox_vertical", role: "presentation"},
                 loading ? h("li", {className: "slds-listbox__item", role: "presentation"},
-                  h("div", {className: "slds-media slds-listbox__option slds-listbox__option_plain"}, "Searching…")) : null,
+                  h("div", {className: "slds-media slds-listbox__option slds-listbox__option_plain"}, this.props.search ? "Searching…" : "Loading…")) : null,
                 !loading && results.length === 0 ? h("li", {className: "slds-listbox__item", role: "presentation"},
                   h("div", {className: "slds-media slds-listbox__option slds-listbox__option_plain slds-text-color_weak"},
-                    error ? "Search failed: " + error : (this.props.search && term.trim().length < (this.props.minChars ?? 2) ? "Keep typing to search" : "No matches"))) : null,
+                    error ? (this.props.search ? "Search failed: " + error : "Couldn't load: " + error + ". Click to retry.") : (this.props.search && term.trim().length < (this.props.minChars ?? 2) ? "Keep typing to search" : "No matches"))) : null,
                 !loading ? results.map((o, i) => h("li", {key: o.id, className: "slds-listbox__item", role: "presentation"},
                   h("div", {
                     id: `${id}-opt-${i}`,
@@ -2112,10 +2234,10 @@ class Lookup extends React.Component {
                     onClick: () => this.select(o)
                   },
                   h("span", {className: "slds-media__body"},
-                    h("span", {className: "slds-listbox__option-text slds-listbox__option-text_entity"}, o.label, o.disabled ? null : h(Badge, {label: o.badge, variant: "light"})),
+                    h("span", {className: "slds-listbox__option-text slds-listbox__option-text_entity"}, o.label),
                     o.sub ? h("span", {className: "slds-listbox__option-meta slds-listbox__option-meta_entity"}, o.sub) : null
                   ),
-                  o.disabled ? h("span", {className: "slds-no-flex", style: {alignSelf: "center"}}, h(Badge, {label: o.badge})) : null
+                  o.badge ? h("span", {className: "slds-no-flex", style: {alignSelf: "center"}}, h(Badge, {label: o.badge})) : null
                   )
                 )) : null,
                 !loading && total > results.length ? h("li", {className: "slds-listbox__item", role: "presentation"},
@@ -2209,6 +2331,21 @@ class AccessPicker extends React.Component {
     this.state = {saving: false, templateName: ""};
   }
 
+  componentDidMount() {
+    this.loadSelected();
+  }
+
+  componentDidUpdate(prev) {
+    if (prev.bundle !== this.props.bundle || prev.org !== this.props.org) {
+      this.loadSelected();
+    }
+  }
+
+  loadSelected() {
+    const {org: ref, bundle} = this.props;
+    requestData(ref, ...CATEGORY_ORDER.filter(key => bundle[key]?.length));
+  }
+
   setCategory(key, ids) {
     const {bundle, onChange} = this.props;
     onChange({...bundle, [key]: ids});
@@ -2225,12 +2362,21 @@ class AccessPicker extends React.Component {
     this.props.onNotify?.("success", "Template saved", `"${name}" is available in every tab for this org.`);
   }
 
-  onLoadTemplate(name) {
+  async onLoadTemplate(name) {
     const t = loadTemplates(this.props.sfHost).find(x => x.name === name);
     if (!t) {
       return;
     }
     const {org: ref, onChange, onTemplateLoaded} = this.props;
+    try {
+      await ensureData(ref,
+        ...CATEGORY_ORDER.filter(key => t.bundle?.[key]?.length),
+        ...(onTemplateLoaded && t.profileId ? ["profiles"] : []),
+        ...(onTemplateLoaded && t.roleId ? ["roles"] : []));
+    } catch (err) {
+      this.props.onNotify?.("error", "Couldn't load the template", err.message);
+      return;
+    }
     const bundle = emptyBundle();
     const missing = [];
     for (const key of CATEGORY_ORDER) {
@@ -2322,12 +2468,14 @@ class AccessPicker extends React.Component {
       const map = ref ? ref.items[key] : null;
       const selected = bundle[key] || [];
       const selectedSet = new Set(selected);
-      const items = selected.map(id => map?.get(id) || {id, label: id, badge: ref ? "Not found" : null});
+      const loaded = isLoaded(ref, key);
+      const items = selected.map(id => map?.get(id) || {id, label: id, badge: loaded ? "Not found" : null});
       return h(Section, {key, title: c.label, count: selected.length, defaultOpen: key === "ps" || key === "psg" || selected.length > 0},
         h(Lookup, {
           id: `${idPrefix}-${key}`,
-          placeholder: map ? `Search ${map.size} ${c.label.toLowerCase()}` : "Loading…",
+          placeholder: !ref ? "Loading…" : loaded ? `Search ${map.size} ${c.label.toLowerCase()}` : `Search ${c.label.toLowerCase()}`,
           disabled: !map,
+          ...lookupState(ref, key),
           options: map ? [...map.values()] : [],
           excludeIds: selectedSet,
           onSelect: o => this.setCategory(key, [...selected, o.id])
@@ -2548,9 +2696,9 @@ function JobModal({job, sfHost, onClose, filePrefix, actions}) {
     onConfirm: job.running ? undefined : onClose,
     confirmLabel: "Close",
     onCopy: job.running || !job.log?.length ? undefined : () => downloadCsvFile(logToCsv(job.log), `${filePrefix || "user-console"}-results-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.csv`),
-    copyLabel: h("span", {className: "uc-btn-label"},
+    copyLabel: h("span", {className: "uc-btn-label", title: "Export CSV"},
       h(Icon, {name: "download", className: "slds-button__icon slds-button__icon_left"}),
-      "Export CSV")
+      "CSV")
   },
   job.running
     ? h("div", {className: "slds-p-vertical_medium"},
@@ -2674,6 +2822,7 @@ class NewUsersTab extends React.Component {
   }
 
   addExtraFields(names) {
+    requestData(this.props.org, ...names.filter(n => NAME_COLUMNS[n]).map(n => NAME_COLUMNS[n].items));
     this.setState(s => {
       const have = new Set(s.extraFields.map(f => f.name));
       const added = names.filter(n => !have.has(n) && this.fieldMeta(n));
@@ -2758,13 +2907,15 @@ class NewUsersTab extends React.Component {
 
   async loadSource(userId) {
     const {org: ref, spin, notify} = this.props;
-    const task = loadSnapshots([userId], ref, {withFields: true}).then(snapshots => {
+    const task = loadSnapshots([userId], ref, {withFields: true}).then(async snapshots => {
       const snap = snapshots.get(to18(userId));
       if (!snap) {
         notify("error", "User not found", "The source user couldn't be loaded.");
         return;
       }
       const u = snap.user;
+      await ensureData(ref, "profiles", ...(u.UserRoleId ? ["roles"] : []),
+        ...CATEGORY_ORDER.filter(key => snap.assignments[key].size));
       this.setState({
         sourceUser: u,
         sourceFrozen: snap.frozen,
@@ -3044,6 +3195,7 @@ class NewUsersTab extends React.Component {
           placeholder: ref ? "Search profiles" : "Loading…",
           disabled: !ref,
           options: ref ? [...ref.profiles.values()] : [],
+          ...lookupState(ref, "profiles"),
           selected: profile,
           onSelect: o => this.setState({profile: o, validation: null}),
           onClear: () => this.setState({profile: null, validation: null})
@@ -3054,11 +3206,12 @@ class NewUsersTab extends React.Component {
           placeholder: ref ? "Search roles (optional)" : "Loading…",
           disabled: !ref,
           options: ref ? [...ref.roles.values()] : [],
+          ...lookupState(ref, "roles"),
           selected: role,
           onSelect: o => this.setState({role: o}),
           onClear: () => this.setState({role: null})
         }),
-        h("div", {className: "slds-grid slds-wrap slds-gutters_x-small slds-m-top_x-small"},
+        h("div", {className: "slds-grid slds-wrap slds-gutters_small slds-m-top_x-small"},
           LOCALE_FIELDS.map(f => h("div", {key: f, className: "slds-col slds-size_1-of-1 slds-medium-size_1-of-2 slds-m-bottom_x-small"},
             h(Select, {
               id: `uc-${this.props.tabKey}-${f}`,
@@ -3212,14 +3365,15 @@ class NewUsersTab extends React.Component {
                     field: this.fieldMeta(name), compact: true, disabled: locked,
                     value: r.extra?.[name],
                     placeholder: this.blankValue(name),
+                    onOpen: NAME_COLUMNS[name] && (() => requestData(this.props.org, NAME_COLUMNS[name].items)),
                     label: this.fieldMeta(name)?.label || name,
                     onChange: v => this.updateRow(r.key, {extra: {...r.extra, [name]: v}})
                   }))),
                 h("td", {className: "uc-col-status"},
                   r.userId
-                    ? h("a", {href: userSetupLink(this.props.sfHost, r.userId), target: "_blank", rel: "noopener"}, h(Badge, {label: "Created", variant: "success"}))
+                    ? h("a", {href: userSetupLink(this.props.sfHost, r.userId), target: "_blank", rel: "noopener"}, h(Badge, {label: "Created", variant: "success", className: ""}))
                     : errs.length
-                      ? h(Badge, {label: "Error", variant: "error"})
+                      ? h(Badge, {label: "Error", variant: "error", className: ""})
                       : h("span", {className: "uc-status-text"}, isEmptyRow(r) ? "Empty" : "Not created")
                 ),
                 h("td", {className: "uc-col-action"},
@@ -3285,7 +3439,7 @@ class NewUsersTab extends React.Component {
             h("label", {className: "slds-form-element__label", htmlFor: `uc-${tabKey}-default-${name}`}, "Value for all users (optional)"),
             h("div", {className: "slds-form-element__control"},
               h(FieldInput, {
-                field, id: `uc-${tabKey}-default-${name}`, value: extraDefaults[name], placeholder: this.blankValue(name, {withAll: false}), label: `${label}: value for all users`,
+                field, id: `uc-${tabKey}-default-${name}`, onOpen: NAME_COLUMNS[name] && (() => requestData(ref, NAME_COLUMNS[name].items)), value: extraDefaults[name], placeholder: this.blankValue(name, {withAll: false}), label: `${label}: value for all users`,
                 onChange: v => this.setState(st => ({extraDefaults: {...st.extraDefaults, [name]: v}, validation: null}))
               }))
           )
@@ -3303,7 +3457,9 @@ class NewUsersTab extends React.Component {
     if (!pasteOpen) {
       return null;
     }
-    const parsed = pasteText.trim() ? parsePastedUsers(pasteText, ref) : {rows: [], columns: [], unknown: []};
+    const parsed = pasteText.trim() && ref ? parsePastedUsers(pasteText, ref) : {rows: [], columns: [], unknown: []};
+    const lists = parsed.columns.filter(c => NAME_COLUMNS[c]).map(c => NAME_COLUMNS[c].items);
+    const listError = lists.map(key => ref.errors[key]).find(Boolean);
     return h(ConfirmModal, {
       isOpen: true,
       title: "Paste users from a spreadsheet",
@@ -3311,10 +3467,17 @@ class NewUsersTab extends React.Component {
       onCancel: () => this.setState({pasteOpen: false}),
       onConfirm: () => this.onPasteConfirm(parsed),
       confirmLabel: parsed.rows.length ? `Add ${plural(parsed.rows.length, "user")}` : "Add users",
-      confirmDisabled: !parsed.rows.length
+      confirmDisabled: !parsed.rows.length || !lists.every(key => isLoaded(ref, key))
     },
     h("p", {className: "slds-m-bottom_small"}, "Copy rows from Excel or Google Sheets and paste them here. With a header row, columns can be in any order and can include any User field API name (for example Title, Department, ManagerId). Without a header, the order is first name, last name, email, username, alias, federation ID."),
-    h("textarea", {className: "slds-textarea uc-paste", rows: 10, autoFocus: true, value: pasteText, placeholder: "First Name\tLast Name\tEmail\nPrem\tKumar\tprem@example.com", onChange: e => this.setState({pasteText: e.target.value})}),
+    h("textarea", {className: "slds-textarea uc-paste", rows: 10, autoFocus: true, value: pasteText, placeholder: "First Name\tLast Name\tEmail\nPrem\tKumar\tprem@example.com", onChange: e => {
+      const text = e.target.value;
+      this.setState({pasteText: text});
+      if (ref) {
+        requestData(ref, ...parsePastedUsers(text, ref).columns.filter(c => NAME_COLUMNS[c]).map(c => NAME_COLUMNS[c].items));
+      }
+    }}),
+    listError ? h(Notice, {variant: "error"}, `Couldn't load names: ${listError}. Edit the text to retry.`) : null,
     pasteText.trim() ? h("div", {className: "slds-m-top_small"},
       h("p", {}, `${plural(parsed.rows.length, "user")} found. Columns: ${parsed.columns.join(", ") || "none recognized"}.`),
       parsed.unknown.length ? h(Notice, {variant: "warning"}, `Ignored columns: ${parsed.unknown.join(", ")}`) : null
@@ -3924,6 +4087,8 @@ class CompareTab extends React.Component {
     this.setState({loading: true});
     try {
       const snapshots = await loadSnapshots(ids, ref, {withFields: true});
+      const lists = CATEGORY_ORDER.filter(key => [...snapshots.values()].some(snap => snap.assignments[key].size));
+      await Promise.allSettled(["userLicenses", ...lists].map(key => ensureData(ref, key)));
       if (seq !== this.loadSeq) {
         return;
       }
@@ -4150,7 +4315,7 @@ class CompareTab extends React.Component {
       view === "system" || view === "fields" ? h("p", {className: "uc-help slds-text-color_weak slds-m-bottom_x-small"}, "Hover a cell to see which profile, permission set or group grants it.") : null,
       h("div", {className: "slds-grid slds-grid_align-spread slds-m-bottom_x-small"},
         h("span", {className: "slds-text-color_weak"}, `${rows.length} of ${all.length} rows`),
-        h(Button, {label: "Export CSV", icon: "download", onClick: () => this.exportCsv(rows), disabled: !rows.length})
+        h(Button, {label: "CSV", title: "Export CSV", icon: "download", onClick: () => this.exportCsv(rows), disabled: !rows.length})
       ),
       rows.length === 0 ? h(EmptyState, {title: this.state.diffOnly ? "No differences" : "Nothing to show"}, this.state.diffOnly ? "These users match. Turn off Differences only to see everything." : null) :
         h("div", {className: "uc-matrix-scroll"},
@@ -4377,20 +4542,26 @@ class LookupTab extends React.Component {
         h("div", {className: "slds-grid slds-wrap slds-gutters_small"},
           h("div", {className: "slds-col slds-size_1-of-1 slds-medium-size_1-of-4"},
             h(Select, {id: "uc-lookup-type", label: "Who has", value: type, options: LOOKUP_TYPES.map(t => ({value: t.key, label: t.label})), onChange: v => this.onTypeChange(v)})),
-          h("div", {className: "slds-col slds-size_1-of-1 slds-medium-size_1-of-2"},
+          h("div", {className: "slds-col slds-size_1-of-1 slds-medium-size_2-of-5"},
             h(Lookup, {
               id: "uc-lookup-items-" + type,
               label: type === "objectPermission" ? "Objects" : typeLabel + (items.length ? ` (${items.length})` : ""),
               placeholder: itemsLoading ? itemsPlaceholder : "Search and add one or more",
               disabled: itemsLoading,
               options: this.optionsFor(type),
+              ...(CATEGORIES[type] || type === "profile" || type === "role"
+                ? lookupState(ref, CATEGORIES[type] ? type : type + "s") : {}),
               excludeIds: selectedIds,
               onSelect: o => this.setState(s => ({items: [...s.items, o], results: null}))
             }),
             h(Pills, {items, onRemove: item => this.setState(s => ({items: s.items.filter(i => i.id !== item.id), results: null}))})
           ),
           type === "objectPermission" ? h("div", {className: "slds-col slds-size_1-of-1 slds-medium-size_1-of-4"},
-            h(Select, {id: "uc-lookup-level", label: "Access", value: level, options: OBJECT_ACCESS_LEVELS.map(l => ({value: l.key, label: l.label})), onChange: v => this.setState({level: v, results: null})})) : null
+            h(Select, {id: "uc-lookup-level", label: "Access", value: level, options: OBJECT_ACCESS_LEVELS.map(l => ({value: l.key, label: l.label})), onChange: v => this.setState({level: v, results: null})})) : null,
+          h("div", {className: "slds-col slds-no-flex uc-lookup-action"},
+            h(Toggle, {id: "uc-lookup-active", label: "Active users only", checked: activeOnly, onChange: v => this.setState({activeOnly: v, results: null})})),
+          h("div", {className: "slds-col slds-no-flex uc-lookup-action"},
+            h(Button, {label: searching ? "Searching…" : "Find users", variant: "brand", disabled: !ref || !items.length || searching, onClick: () => this.onSearch()}))
         ),
         h("div", {className: "slds-grid slds-wrap slds-gutters_small slds-grid_vertical-align-end slds-m-top_small"},
           items.length > 1 && MULTI_MATCH_TYPES.has(type) ? h("div", {className: "slds-col slds-no-flex"},
@@ -4405,11 +4576,7 @@ class LookupTab extends React.Component {
                   ))
                 )
               )
-            )) : null,
-          h("div", {className: "slds-col slds-no-flex"},
-            h(Toggle, {id: "uc-lookup-active", label: "Active users only", checked: activeOnly, onChange: v => this.setState({activeOnly: v, results: null})})),
-          h("div", {className: "slds-col slds-no-flex"},
-            h(Button, {label: searching ? "Searching…" : "Find users", variant: "brand", disabled: !ref || !items.length || searching, onClick: () => this.onSearch()}))
+            )) : null
         ),
         (type === "profile" || type === "role") && items.length > 1
           ? h("p", {className: "uc-help slds-text-color_weak slds-m-top_x-small"}, `A user has one ${type}, so this finds users with any of them.`)
@@ -4433,7 +4600,7 @@ class LookupTab extends React.Component {
               onClick: () => openTab("remove", {users: selectedUsers, bundle: removable || undefined})
             })),
           h("div", {className: "slds-button-group-item"},
-            h(Button, {label: "Export CSV", icon: "download", disabled: !rows.length, onClick: () => this.exportCsv(rows)}))
+            h(Button, {label: "CSV", title: "Export CSV", icon: "download", disabled: !rows.length, onClick: () => this.exportCsv(rows)}))
         )
       },
       results.length ? h("div", {className: "uc-narrow slds-m-bottom_small"},
@@ -4508,6 +4675,7 @@ class App extends React.Component {
       this.spin(this.userInfoPromise);
     }
     loadReferenceData(this.userInfoPromise).then(ref => {
+      ref.onChange = () => this.forceUpdate();
       this.setState(s => ({ref, spinnerCount: s.spinnerCount - 1}));
       const {initialPrefill} = this.props;
       if (initialPrefill) {
@@ -4588,8 +4756,9 @@ class App extends React.Component {
           )
         ),
         loadError ? h("div", {className: "slds-p-vertical_medium"}, h(Notice, {variant: "error", title: "Couldn't load org data"}, h("p", {}, loadError), h("p", {}, "Check your session and that you have the View Setup and Configuration permission."))) : null,
-        ref && ref.warnings.length ? h("div", {className: "slds-p-top_small"},
-          h(Notice, {variant: "warning", title: "Some data couldn't be loaded"}, h("ul", {className: "slds-list_dotted"}, ref.warnings.map((w, i) => h("li", {key: i}, w))))) : null,
+        ref && Object.keys(ref.errors).length ? h("div", {className: "slds-p-top_small"},
+          h(Notice, {variant: "warning", title: "Some data couldn't be loaded"}, h("ul", {className: "slds-list_dotted"},
+            Object.entries(ref.errors).map(([key, message]) => h("li", {key}, `${DATA_LABELS[key]}: ${message}`))))) : null,
         ref && writesData && isProductionOrg(sfHost) ? h("div", {className: "slds-p-top_small"},
           h(Notice, {variant: "warning"}, "This is a production org. Changes take effect immediately.")) : null,
         TABS.filter(t => visited.has(t.key)).map(t => h("div", {key: t.key, role: "tabpanel", hidden: t.key !== tab, className: "slds-p-vertical_small"}, this.renderTab(t.key)))

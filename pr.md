@@ -34,14 +34,15 @@ Access covered: permission sets, permission set groups, permission set licenses,
 - **Review before anything runs:** license seats (re-read at every review), username and nickname uniqueness, required and invalid field values, user license compatibility of permission sets, missing permissions, inactive users, outdated permission set groups. The confirm button stays disabled until every error is resolved.
 - **Automatic permission set licenses:** licenses required by selected permission sets, including those inside permission set groups, are added and assigned first.
 - **Complete clones:** the User fields to copy come from describe rather than a fixed list. They're grouped, listed with their values, and each group can be unticked. Personal and unique fields are never copied.
-- **User-field columns:** **Add column** above the user grid adds any createable User field. The same dialog manages each column's default value for all users, per-row overrides and removal. Required fields (for example a custom Business Unit) are added automatically and cannot be removed. When a validation rule rejects a field that couldn't be detected, the results offer to add it as a column.
+- **User-field columns:** **Add column** above the user grid adds any createable User field. The same dialog manages each column's default value for all users, per-row overrides and removal. Every User field is listed, with unavailable ones disabled and labelled. `Profile.Name` and `UserRole.Name` set a different profile or role per row. Required fields (for example a custom Business Unit) are added automatically and cannot be removed. When a validation rule rejects a field that couldn't be detected, the results offer to add it as a column.
 - **Quick data entry:**
-  - First name, last name, alias and nickname fill in from the email as visible, editable values.
+  - First name, last name and alias fill in from the email, and the nickname is generated (`User` plus 16 digits), all as editable values.
   - Time zone, locale, language and *Receive approval request emails* default as in Setup.
 - **"Generate new password and notify user immediately":** ticked by default, like Setup. Users created without an email can be emailed later from the results or from Assign.
 - **Undo for Remove:** from the results window, or from a banner that survives a reload.
 - **Idempotent jobs:** re-running only does what's still missing, so retrying after a failure is safe.
 - **Results:** a notification, plus a table of every operation with Salesforce's error message, filters and CSV export.
+- **Few API calls:** profiles, roles and access lists are queried only when first needed, once per page load. A failed list is retried on the next use.
 - **Templates:** save access bundles per org and reuse them in any tab.
 - **Room to work:**
   - The settings panel can be hidden, leaving a one-line summary.
@@ -92,6 +93,7 @@ It's one file per page, like the rest of the extension. The sections are:
 ## Design notes for reviewers
 
 - **One model for every tab:** a user's access is a *snapshot*, made of User fields plus assignments in six categories. Categories are defined once in `CATEGORIES` (object, user field, item field, filter). Each tab is a view or an action on snapshots.
+- **Loading:** opening the page reads the User describe, the org locale and the current user. Other lists are loaded through `ensureData`. Permission sets share one `PermissionSetAssignment` query with groups, and public groups share one `GroupMember` query with queues.
 - **APIs used:**
   - REST queries.
   - REST sObject Collections (`/composite/sobjects`, 200 records per call, `allOrNone: false`) for inserts, updates and deletes.
@@ -125,9 +127,11 @@ It's one file per page, like the rest of the extension. The sections are:
 
 ### E2E (`user-console.spec.js`)
 
-**Page tests (13):** these run against an in-memory mock org that answers queries and applies writes, so multi-step flows behave as in a real org, and each test checks exactly what was sent to Salesforce. They're skipped unless `mockEnabled`, because they create and remove users. They cover:
+**Page tests (17):** these run against an in-memory mock org that answers queries and applies writes, so multi-step flows behave as in a real org, and each test checks exactly what was sent to Salesforce. They're skipped unless `mockEnabled`, because they create and remove users. They cover:
 - Page load with org defaults and the required field
-- Names, alias and nickname from the email
+- Names and alias from the email, and the generated nickname
+- Disabled fields in **Add column**, and profile and role by name
+- Lists queried only on first use, and one query per assignment object
 - Review blocking on a missing required value
 - Create with the welcome email (SOAP `create` with `triggerUserEmail`)
 - Create without an email, then a password reset
@@ -142,11 +146,11 @@ It's one file per page, like the rest of the extension. The sections are:
 
 **Popup tests (2):** the **User Console (q)** button and link, and the `q` shortcut. These use the shared mock and run in both modes.
 
-The page tests passed 13/13 on four consecutive runs, against the real page in Chromium. The popup tests haven't been run yet, because they need the built extension.
+The latest 17 page tests passed in Chromium with stand-ins for the shared fixtures and page components, and still need a run in the repo. The popup tests haven't been run yet, because they need the built extension.
 
 ### Unit tests (run during development, not added to the repo)
 
-All of these ran against the final single `user-console.js`, with React 16+ APIs blocked to mimic React 15.
+These ran against an earlier version of `user-console.js` (before on-demand loading and the name columns), with React 16+ APIs blocked to mimic React 15.
 
 - **79 data and write tests** against a mocked connection, covering:
   - Validation: rows, duplicates, license seats, required licenses, required and invalid field values, nicknames.
@@ -169,16 +173,18 @@ All of these ran against the final single `user-console.js`, with React 16+ APIs
 ### Manual test plan (sandbox)
 
 - [ ] Open from the popup button, the `q` shortcut, and each Users tab button (Clone, Compare, Add access).
-- [ ] **Create:** paste 3 users with a header row including `Title`. Check the username suffix, the automatic alias and nickname, and the org default locale. Create with the notify box ticked; welcome emails arrive.
+- [ ] **Create:** paste 3 users with a header row including `Title`. Check the username suffix, the automatic alias and generated nickname, and the org default locale. Create with the notify box ticked; welcome emails arrive.
 - [ ] **Create:** untick the notify box, create, then use **Send password reset emails** in the results.
 - [ ] **Create:** trigger review errors: missing last name, duplicate username, too few license seats, a permission set needing a different user license, a typed nickname that exists.
 - [ ] **Required fields:** with a required custom User field, it appears in **Add column** and as a column. Review blocks rows without a value. Set a default value for all users and override one row.
+- [ ] **Profile and role by name:** override both on one row and check the created user. Paste a row with `Profile.Name` and `UserRole.Name`.
+- [ ] **Loading:** in the network tab, check that lists are queried only on first use. Clone a user who has a permission set, a permission set group, a public group and a queue.
 - [ ] **Validation rule:** create a user without a field a validation rule requires. The results offer to add it as a column.
 - [ ] **Clone:** clone a user with permission set groups and a permission set that needs a permission set license. The license is added automatically, and the listed settings are copied. The approval email choice matches the source.
 - [ ] **Retry:** run a job that partly fails, fix the problem, run again. Only missing steps run.
 - [ ] **Assign:** add access to 2 users, one of whom already has some of it (reported as skipped). Run a password reset on its own.
 - [ ] **Remove:** remove a permission set and its license, freeze and deactivate. Undo from the results. Run another removal, reload, undo from the banner. Try to freeze yourself (blocked).
-- [ ] **Compare:** 3 users. Toggle differences only, hover sources, check field permissions for one object. Use **Copy …'s access to others**, **Clone …** and Export CSV.
+- [ ] **Compare:** 3 users. Toggle differences only, hover sources, check field permissions for one object. Use **Copy …'s access to others**, **Clone …** and CSV.
 - [ ] **Who has access:** search a system permission and an object permission, then two permission sets with **Any** and with **All**. Select users, then Compare, Assign and Remove.
 - [ ] **Templates:** save in Create, load in Assign, delete.
 - [ ] **Layout:** Hide settings and Show settings; collapse each card; scroll a long left side with the user list in view.
@@ -204,10 +210,4 @@ All of these ran against the final single `user-console.js`, with React 16+ APIs
 
 ## TODO
 
-- Cache per-org reference data with `DataCache` (profiles, roles, permission sets, groups, User describe) and refresh in the background (`TODO` in `loadReferenceData`).
-
-## Release notes (`CHANGES.md`)
-
-```md
-- New **User Console** page (popup > Management, shortcut `q`): bulk create and clone users with all their access, assign and remove access in bulk with undo, compare users down to effective permissions, and find who has a given permission. Also available from Clone, Compare and Add access in the popup's Users tab.
-```
+- Cache per-org reference data with `DataCache` so later visits can reuse it (`TODO` above `loadReferenceData`). License seat counts must still be re-read at review.

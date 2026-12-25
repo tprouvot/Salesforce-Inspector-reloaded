@@ -1420,6 +1420,9 @@ class App extends React.Component {
     this.onQueryInput = this.onQueryInput.bind(this);
     this.updateQueryHighlight = this.updateQueryHighlight.bind(this);
     this.highlightGuard = createChangeGuard();
+    this.autocompleteResultsCont = null;
+    this.onAutocompleteWheel = this.onAutocompleteWheel.bind(this);
+    this.setAutocompleteResultsRef = this.setAutocompleteResultsRef.bind(this);
     this.onTabNameEdit = this.onTabNameEdit.bind(this);
     this.onTabNameSubmit = this.onTabNameSubmit.bind(this);
     this.onTabDragStart = this.onTabDragStart.bind(this);
@@ -1763,8 +1766,33 @@ class App extends React.Component {
     ];
   }
 
+  onAutocompleteWheel(event) {
+    const el = this.autocompleteResultsCont;
+    if (el && el.scrollWidth > el.clientWidth && event.deltaY !== 0) {
+      event.preventDefault();
+      el.scrollLeft += event.deltaY;
+    }
+  }
+
+  setAutocompleteResultsRef(el) {
+    if (this.autocompleteResultsCont === el) {
+      return;
+    }
+    if (this.autocompleteResultsCont) {
+      this.autocompleteResultsCont.removeEventListener("wheel", this.onAutocompleteWheel);
+    }
+    this.autocompleteResultsCont = el;
+    if (el) {
+      el.addEventListener("wheel", this.onAutocompleteWheel, {passive: false});
+    }
+  }
+
   componentWillUnmount() {
     document.removeEventListener("mousedown", this.handleDocumentMouseDown);
+    if (this.autocompleteResultsCont) {
+      this.autocompleteResultsCont.removeEventListener("wheel", this.onAutocompleteWheel);
+      this.autocompleteResultsCont = null;
+    }
   }
 
   componentDidMount() {
@@ -1772,6 +1800,7 @@ class App extends React.Component {
     let queryInput = this.refs.query;
     model.setQueryInput(queryInput);
     model.soqlPrompt = this.refs.prompt;
+
     //Set the cursor focus on query text area
     if (localStorage.getItem("disableQueryInputAutoFocus") !== "true"){
       queryInput.focus();
@@ -2068,7 +2097,7 @@ class App extends React.Component {
                     ))
                 ),
               ),
-              visibleSuggestions.length > 0 && h("div", {className: "autocomplete-results slds-m-top_small"},
+              visibleSuggestions.length > 0 && h("div", {className: "autocomplete-results slds-m-top_small", ref: this.setAutocompleteResultsRef},
                 visibleSuggestions.map(r => (
                   h("span", {className: "slds-pill slds-pill_link slds-m-vertical_xxx-small", key: r.value},
                     h("span", {className: "slds-pill__icon_container " + r.autocompleteType + " " + r.dataType},

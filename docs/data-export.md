@@ -37,6 +37,66 @@ The Data Export page now supports multiple query tabs, allowing you to work on s
 
 All tab names and positions are automatically saved and will persist between browser sessions.
 
+## History, Saved Queries and Templates
+
+The toolbar in the top header bar lets you pick where a query comes from with the **All / History / Saved / Templates** buttons, then search that scope in the box beside them:
+
+- **All**: searches across History, Saved and Templates together, grouped by section
+- **History**: queries you have run, newest first
+- **Saved**: queries you saved, with their optional labels
+- **Templates**: the starter queries from your [Query Templates](#add-custom-query-templates) configuration
+
+The search box names the active scope so you always know what you are filtering, and the scope you picked is remembered for next time. Long entries are truncated to two lines in the dropdown, with the full query shown on hover. Drag the bottom-right corner of an open dropdown to set its preferred maximum height; shorter lists still shrink to fit their items.
+
+> **Tip**
+> Type `?` in the search box to filter by object (see [Filter by object](#filter-by-object)).
+
+### Searching
+
+Typing ranks exact phrases first, followed by queries containing every word. If none match all words, partial matches are shown as a fallback. Matching text is highlighted in the coloured query.
+
+### Filter by object
+
+Type `?` in the search box to filter by the objects the queries in the selected list select from, that is the SOQL `FROM` object or the SOSL `RETURNING` objects:
+
+- `?`: show every object used in the list
+- `?Acc`: objects starting with "Acc"
+- `?Account `: queries against Account (a trailing space confirms the object)
+- `?Account status`: Account queries that also contain "status"
+
+Select an object to see its queries. The dropdown stays open so you can browse and select.
+
+### Save a query
+
+Click **Save Query** next to **Run Export**. A dialog lets you enter an optional label and confirm with **Enter** or **Save**, followed by a confirmation toast. The button is disabled while the query is empty.
+
+Saved queries with a label show it as a badge at the start of the entry, and queries run with the Tooling API show a **Tooling** badge at the end.
+
+### Automatic history saving
+
+A query is added to the history once **Run Export** completes successfully (also with **Ctrl+Enter** or **F5**). Failed or aborted runs, and **Query Plan**, are not saved. Use **Save Query** to keep a query that is not in the history.
+
+### Delete entries
+
+1. Select **All**, **History** or **Saved** and open the dropdown
+2. Highlight an entry with the arrow keys, or hover over it
+3. Press **Delete** (**Fn+Delete** on a Mac keyboard), or click the **delete icon** (trash) on the right
+
+> **Note**
+> Deleting a history entry is immediate; deleting a saved entry asks for confirmation.
+> Templates come from your configuration, so they cannot be deleted here.
+> Deletion is unavailable while `?` is listing object names.
+
+To clear an entire History or Saved list at once, use the **Clear** buttons in **Options** under the **Data Export** tab.
+
+### Keyboard shortcuts
+
+- **Escape**: close the dropdown
+- **Arrow Up/Down**: open the dropdown, then move through it
+- **Enter**: select the highlighted item
+- **Tab**: select the highlighted item, if any, and close the dropdown
+- **Delete**: remove the highlighted item
+
 ## Disable query input autofocus
 
 Option available in Data Export tab

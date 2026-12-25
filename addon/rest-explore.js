@@ -3,6 +3,8 @@ import {sfConn, apiVersion} from "./inspector.js";
 /* global initButton */
 import {initScrollTable} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
+import Toast, {copyWithToast, hideToast, showToast} from "./components/Toast.js";
+import ConfirmModal from "./components/ConfirmModal.js";
 import {QueryToolbar} from "./components/SldsCombobox.js";
 import {SaveQueryFlow, ToastController} from "./query-save-flow.js";
 import {renderRestItem, restDropdownEntries} from "./query-search-utils.js";
@@ -165,7 +167,7 @@ class Model {
     return "inspect.html?" + args;
   }
   copyAsJson() {
-    copyToClipboard(this.apiResponse.value, null, "  ");
+    return copyToClipboard(this.apiResponse.value, null, "  ");
   }
   clear() {
     this.apiResponse.value = "";
@@ -398,7 +400,11 @@ class App extends React.Component {
     this.onSetEndpoint = this.onSetEndpoint.bind(this);
     this.onToggleHeadersEditor = this.onToggleHeadersEditor.bind(this);
     this.onUpdateHeaders = this.onUpdateHeaders.bind(this);
+    this.dismissToast = this.dismissToast.bind(this);
+    this.showConfirm = this.showConfirm.bind(this);
+    this.closeConfirm = this.closeConfirm.bind(this);
     this.highlightGuard = createChangeGuard();
+    this.state = {toast: null, confirmModal: null};
   }
   applyRestEntry(selectedRequest, {restoreLabel = false} = {}) {
     if (!selectedRequest) {
@@ -472,8 +478,17 @@ class App extends React.Component {
   }
   onCopyAsJson() {
     let {model} = this.props;
-    model.copyAsJson();
+    copyWithToast(this, () => model.copyAsJson());
     model.didUpdate();
+  }
+  showConfirm(message, onConfirm, {title, confirmLabel, onCancel} = {}) {
+    this.setState({confirmModal: {message, onConfirm, title, confirmLabel, onCancel}});
+  }
+  closeConfirm() {
+    this.setState({confirmModal: null});
+  }
+  dismissToast() {
+    hideToast(this);
   }
   onClearResponse() {
     let {model} = this.props;
@@ -569,6 +584,33 @@ class App extends React.Component {
     let {model} = this.props;
     const isEndpointEmpty = !model.request.endpoint?.trim();
     return h("div", {},
+      this.state.toast && h(Toast, {
+        key: this.state.toast.id,
+        variant: this.state.toast.variant,
+        title: this.state.toast.title,
+        message: this.state.toast.message,
+        onClose: this.dismissToast,
+        duration: this.state.toast.duration,
+      }),
+      this.state.confirmModal && h(ConfirmModal, {
+        isOpen: true,
+        title: this.state.confirmModal.title,
+        message: this.state.confirmModal.message,
+        confirmLabel: this.state.confirmModal.confirmLabel,
+        confirmVariant: "destructive",
+        onConfirm: () => {
+          let {onConfirm} = this.state.confirmModal;
+          this.closeConfirm();
+          onConfirm();
+        },
+        onCancel: () => {
+          let {onCancel} = this.state.confirmModal;
+          this.closeConfirm();
+          if (onCancel) {
+            onCancel();
+          }
+        }
+      }),
       h(PageHeader, {
         pageTitle: "REST Explorer",
         orgName: model.orgName,

@@ -165,6 +165,7 @@ export class SldsCombobox extends React.Component {
       onClick,
       onKeyDown,
       onSelect,
+      onClear,
       onDelete,
       canDelete,
       getGroup,
@@ -210,11 +211,27 @@ export class SldsCombobox extends React.Component {
             onClick,
             onKeyDown
           }),
-          h("span", {className: "slds-icon_container slds-icon-utility-search slds-input__icon slds-input__icon_right sfir-combobox-search-icon"},
-            h("svg", {className: "slds-icon slds-icon_x-small slds-icon-text-default", "aria-hidden": "true"},
-              h("use", {xlinkHref: "symbols.svg#search"})
+          value && onClear
+            ? h("button", {
+              type: "button",
+              className: "slds-button slds-button_icon slds-input__icon slds-input__icon_right sfir-combobox-clear",
+              title: "Clear search",
+              "aria-label": "Clear search",
+              onMouseDown: (e) => e.preventDefault(),
+              onClick: () => {
+                onClear();
+                document.getElementById(id + "-input")?.focus();
+              }
+            },
+            h("svg", {className: "slds-button__icon slds-icon-text-default", "aria-hidden": "true"},
+              h("use", {xlinkHref: "symbols.svg#clear"})
             )
-          )
+            )
+            : h("span", {className: "slds-icon_container slds-icon-utility-search slds-input__icon slds-input__icon_right sfir-combobox-search-icon"},
+              h("svg", {className: "slds-icon slds-icon_x-small slds-icon-text-default", "aria-hidden": "true"},
+                h("use", {xlinkHref: "symbols.svg#search"})
+              )
+            )
         ),
         isOpen && h("div", {
           id: listboxId,
@@ -504,6 +521,7 @@ export class QueryToolbar extends React.Component {
           onClick: () => this.openDropdown(),
           onKeyDown: (e) => this.onKeyDown(e, entries, isObjectSuggest, source),
           onSelect: (entry) => this.applyEntry(entry, isObjectSuggest, source),
+          onClear: () => this.setState({searchValue: "", activeIndex: -1, isOpen: true}),
           onClose: () => this.closeDropdown(),
           onDelete: !isObjectSuggest && source.remove ? (entry) => this.onDeleteEntry(entry, source) : null,
           canDelete: !isObjectSuggest ? source.canDelete : null,

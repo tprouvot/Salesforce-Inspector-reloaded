@@ -49,7 +49,7 @@ textarea[hidden] {
 }
 
 #query {
-  height: 5em;
+  height: 5.417em;
   min-height: 2.5em;
 }
 
@@ -85,6 +85,13 @@ textarea[hidden] {
   background: transparent;
   color: transparent;
   caret-color: #16325c;
+  border-radius: 0 8px 8px 8px;
+}
+
+.query-editor #query:focus {
+  outline: none;
+  border-color: var(--slds-g-color-brand-base-60, #3a96f5);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--slds-g-color-brand-base-50, #0176d3) 28%, transparent);
 }
 
 .query-editor #query.query-plain {
@@ -728,6 +735,7 @@ svg.icon:hover {
 .query-tabs {
   display: flex;
   padding: 0;
+  margin-top: 10px;
   position: relative;
   overflow-x: auto;
   flex-wrap: nowrap;
@@ -735,12 +743,16 @@ svg.icon:hover {
 }
 
 .query-tab {
-  padding: 8px 16px;
+  padding: 6px 16px;
   cursor: pointer;
+  background-color: light-dark(
+    var(--slds-g-color-neutral-base-95),
+    var(--slds-g-color-neutral-base-15)
+  );
   border: 1px solid transparent;
   border-bottom: none;
   margin-right: 4px;
-  border-radius: 4px 4px 0 0;
+  border-radius: 8px 8px 0 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -749,18 +761,29 @@ svg.icon:hover {
 }
 
 .query-tab:hover {
-  background-color: #f4f6f9;
+  background-color: light-dark(
+    var(--slds-g-color-neutral-base-90),
+    var(--slds-g-color-neutral-base-20)
+  );
 }
 
 .query-tab.active {
-  background: #fff;
-  border-color: #dddbda;
-  border-bottom-color: #fff;
-  margin-bottom: -1px;
+  background: light-dark(
+    var(--slds-g-color-neutral-base-100),
+    var(--slds-g-color-neutral-base-10)
+  );
+  border-color: var(--slds-g-color-border-1);
+  border-bottom-color: light-dark(
+    var(--slds-g-color-neutral-base-100),
+    var(--slds-g-color-neutral-base-10)
+  );
 }
 
 .query-tab.active:hover {
-  background: #fff;
+  background: light-dark(
+    var(--slds-g-color-neutral-base-100),
+    var(--slds-g-color-neutral-base-10)
+  );
 }
 
 .query-tab.dragging {
@@ -789,11 +812,6 @@ svg.icon:hover {
   cursor: pointer;
   padding: 2px 4px;
   border-radius: 2px;
-  transition: background-color 0.1s;
-}
-
-.query-tab-name:hover {
-  background-color: rgba(0, 0, 0, 0.05);
 }
 
 .query-tab-name-input {
@@ -813,13 +831,14 @@ svg.icon:hover {
 }
 
 .query-tab-close {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  font-size: 12px;
+  font-size: 16px;
+  line-height: 1;
   color: #706e6b;
   transition: background-color 0.1s;
 }
@@ -837,6 +856,8 @@ svg.icon:hover {
   align-items: center;
   justify-content: center;
   border-radius: 4px;
+  font-size: 18px;
+  line-height: 1;
   transition: background-color 0.1s;
 }
 

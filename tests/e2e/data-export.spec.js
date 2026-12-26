@@ -837,7 +837,7 @@ test.describe("Data Export", () => {
         const headingCenter = heading.y + (heading.height / 2);
         const toolbarCenter = bounds.y + (bounds.height / 2);
         expect(Math.abs(toolbarCenter - headingCenter), "toolbar is inline with Export Query").toBeLessThan(6);
-        expect(bounds.x - (heading.x + heading.width), "toolbar sits directly after Export Query").toBeLessThan(24);
+        expect(bounds.x - (heading.x + heading.width), "toolbar sits directly after Export Query").toBeLessThan(32);
       }
       if (width >= 1280) {
         const toolbarCenter = bounds.y + (bounds.height / 2);

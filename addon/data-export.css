@@ -469,7 +469,7 @@ svg.button-icon {
 .autocomplete-header {
   display: flex;
   align-items: flex-end;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 .autocomplete-header span {

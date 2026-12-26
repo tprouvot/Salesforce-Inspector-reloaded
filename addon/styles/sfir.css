@@ -405,7 +405,6 @@ a.download-salesforce {
   padding-block-start: 0;
 }
 
-/* Keep SLDS toggle thumb vertically centered inside the track (::after when unchecked, ::before when checked). */
 .slds-checkbox_toggle [type="checkbox"]:not(:checked) + .slds-checkbox_faux_container .slds-checkbox_faux::after,
 .slds-checkbox_toggle [type="checkbox"]:checked + .slds-checkbox_faux_container .slds-checkbox_faux::before {
   top: 50%;

@@ -198,6 +198,8 @@ class Model {
       this.queryName = "";
       this.queryInput.value = this.selectedHistoryEntry.query;
       this.queryTooling = this.selectedHistoryEntry.useToolingApi;
+      this.updateCurrentTabQuery(this.queryInput.value);
+      this.updateCurrentTabProperty("queryTooling", this.queryTooling);
       this.hideAutocomplete();
       this.queryAutocompleteHandler();
       this.selectedHistoryEntry = null;
@@ -206,6 +208,7 @@ class Model {
   selectQueryTemplate() {
     this.queryName = "";
     this.queryInput.value = this.selectedQueryTemplate.trimStart();
+    this.updateCurrentTabQuery(this.queryInput.value);
     this.hideAutocomplete();
     this.queryAutocompleteHandler();
     this.queryInput.focus();
@@ -257,6 +260,8 @@ class Model {
       this.queryName = label ?? "";
       this.queryInput.value = query;
       this.queryTooling = this.selectedSavedEntry.useToolingApi;
+      this.updateCurrentTabQuery(this.queryInput.value);
+      this.updateCurrentTabProperty("queryTooling", this.queryTooling);
       this.hideAutocomplete();
       this.queryAutocompleteHandler();
       this.selectedSavedEntry = null;
@@ -1060,7 +1065,16 @@ class Model {
         this.activeTabIndex = this.queryTabs.length - 1;
         this.saveQueryTabs();
       } else {
-        this.activeTabIndex = 0;
+        const storedIndex = parseInt(localStorage.getItem(`${this.sfHost}_activeQueryTab`), 10);
+        this.activeTabIndex = Number.isInteger(storedIndex) && storedIndex >= 0 && storedIndex < this.queryTabs.length
+          ? storedIndex
+          : 0;
+        const activeTab = this.queryTabs[this.activeTabIndex];
+        if (activeTab) {
+          this.initialQuery = activeTab.query || "";
+          this.queryTooling = activeTab.queryTooling || false;
+          this.queryAll = activeTab.queryAll || false;
+        }
       }
     } else {
       this.queryTabs = [{name: `${Model.QUERY_TAB_PREFIX} 1`, query: this.initialQuery, queryTooling: this.queryTooling, queryAll: this.queryAll, results: null, isManuallyRenamed: false}];
@@ -1078,6 +1092,7 @@ class Model {
       isManuallyRenamed: tab.isManuallyRenamed || false
     }));
     localStorage.setItem(`${this.sfHost}_queryTabs`, JSON.stringify(tabsToSave));
+    localStorage.setItem(`${this.sfHost}_activeQueryTab`, String(this.activeTabIndex));
   }
 
   addQueryTab(previousTab = this.queryTabs[this.activeTabIndex]) {
@@ -1133,6 +1148,7 @@ class Model {
 
   setActiveTab(index, previousTab = this.queryTabs[this.activeTabIndex]) {
     this.activeTabIndex = index;
+    localStorage.setItem(`${this.sfHost}_activeQueryTab`, String(this.activeTabIndex));
     if (this.queryTabs[index] !== previousTab) {
       this.queryName = "";
       this.hideAutocomplete();

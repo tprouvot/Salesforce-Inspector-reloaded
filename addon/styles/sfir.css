@@ -69,41 +69,61 @@ a .icon {
 
 a.view-salesforce .icon {
     -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
     -webkit-mask-size: 1rem;
+    mask-size: 1rem;
     -webkit-mask-image: url(../images/salesforce1.svg);
+    mask-image: url(../images/salesforce1.svg);
     -webkit-mask-position: center;
+    mask-position: center;
     background-color: #009DDC;
 }
 
 a.view-inspector .icon {
     -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
     -webkit-mask-size: 1rem;
+    mask-size: 1rem;
     -webkit-mask-image: url(../images/salesforce-inspector-logo.svg);
+    mask-image: url(../images/salesforce-inspector-logo.svg);
     -webkit-mask-position: center;
+    mask-position: center;
     background-color: #D8BE5F;
 }
 
 a.query-record .icon {
     -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
     -webkit-mask-size: 1rem;
+    mask-size: 1rem;
     -webkit-mask-image: url(../images/record_lookup.svg);
+    mask-image: url(../images/record_lookup.svg);
     -webkit-mask-position: center;
+    mask-position: center;
     background-color: #706E6B;
 }
 
 a.copy-id .icon {
     -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
     -webkit-mask-size: 1rem;
+    mask-size: 1rem;
     -webkit-mask-image: url(../images/copy.svg);
+    mask-image: url(../images/copy.svg);
     -webkit-mask-position: center;
+    mask-position: center;
     background-color: #706E6B;
 }
 
 a.download-salesforce .icon {
     -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
     -webkit-mask-size: 1rem;
+    mask-size: 1rem;
     -webkit-mask-image: url(../images/down.svg);
+    mask-image: url(../images/down.svg);
     -webkit-mask-position: center;
+    mask-position: center;
     background-color: #61fab8;
 }
 
@@ -336,6 +356,14 @@ a.download-salesforce {
   padding-inline: var(--slds-g-spacing-3, 0.75rem);
 }
 
+.sfir-query-toolbar .slds-radio_button:first-child .slds-radio_faux {
+  padding-inline-start: var(--slds-g-spacing-4, 1rem);
+}
+
+.sfir-query-toolbar .slds-radio_button:last-child .slds-radio_faux {
+  padding-inline-end: var(--slds-g-spacing-4, 1rem);
+}
+
 .sfir-query-section__browse > * {
   flex: none;
   white-space: nowrap;
@@ -343,11 +371,28 @@ a.download-salesforce {
 
 .sfir-query-search {
   flex: none;
-  width: clamp(14rem, 22vw, 24rem);
+  width: clamp(13.75rem, 18vw, 24rem);
 }
 
 .sfir-combobox-search-icon {
   pointer-events: none;
+}
+
+.sfir-combobox-clear {
+  height: auto;
+  min-height: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.sfir-combobox-clear:hover,
+.sfir-combobox-clear:active,
+.sfir-combobox-clear:focus:not(:focus-visible) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none;
 }
 
 .sfir-inline-toggle {
@@ -360,12 +405,46 @@ a.download-salesforce {
   padding-block-start: 0;
 }
 
+.slds-checkbox_toggle [type="checkbox"]:not(:checked) + .slds-checkbox_faux_container .slds-checkbox_faux::after,
+.slds-checkbox_toggle [type="checkbox"]:checked + .slds-checkbox_faux_container .slds-checkbox_faux::before {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
 .sfir-combobox-group-header {
   padding-block: var(--slds-g-spacing-1, 0.25rem);
+  background-color: light-dark(
+    var(--slds-g-color-neutral-base-95),
+    var(--slds-g-color-neutral-base-15)
+  );
+  border-bottom: var(--slds-g-sizing-border-1) solid light-dark(
+    var(--slds-g-color-neutral-base-90),
+    var(--slds-g-color-neutral-base-20)
+  );
 }
 
 .slds-listbox__item + .slds-listbox__item > .sfir-combobox-group-header {
   border-top: var(--slds-g-sizing-border-1) solid var(--slds-g-color-border-1);
+}
+
+.sfir-query-combobox-dropdown .slds-listbox__option.sfir-combobox-option {
+  padding-block: 0.35rem;
+  min-height: 0;
+}
+
+.sfir-query-combobox-dropdown .slds-button.sfir-combobox-delete {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  padding: 0;
+  line-height: 1;
+}
+
+.sfir-query-combobox-dropdown .slds-listbox__item + .slds-listbox__item > .sfir-combobox-option {
+  border-top: var(--slds-g-sizing-border-1) solid light-dark(
+    var(--slds-g-color-neutral-base-95),
+    var(--slds-g-color-neutral-base-15)
+  );
 }
 
 .sfir-query-combobox-dropdown {
@@ -386,7 +465,7 @@ a.download-salesforce {
 .sfir-query-item {
   display: flex;
   align-items: center;
-  gap: var(--slds-g-spacing-1, 0.25rem);
+  gap: var(--slds-g-spacing-2, 0.5rem);
   width: 100%;
 }
 
@@ -394,6 +473,7 @@ a.download-salesforce {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
   flex: 1;
   min-width: 0;
@@ -405,7 +485,7 @@ a.download-salesforce {
   color: inherit;
   font-family: Consolas, Monaco, "Andale Mono", "Ubuntu Mono", monospace;
   font-size: var(--slds-g-font-scale-neg-1);
-  line-height: 1.4;
+  line-height: 1.3;
   white-space: normal;
   overflow-wrap: anywhere;
 }

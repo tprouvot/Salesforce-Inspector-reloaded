@@ -295,6 +295,19 @@ class Model {
     this.performancePoints.push(perfPoint);
     this.totalTime = now - this.startTime;
   }
+  formatDuration(ms) {
+    if (ms < 1000) {
+      return `${ms.toFixed(1)}ms`;
+    }
+    const seconds = Math.round(ms / 1000);
+    if (seconds < 60) {
+      return `${(ms / 1000).toFixed(1)}s`;
+    }
+    if (seconds < 3600) {
+      return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+    }
+    return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ${seconds % 60}s`;
+  }
   perfStatus() {
     if (!this.displayPerformance || !this.startTime || this.performancePoints.length === 0) {
       return null;
@@ -306,13 +319,13 @@ class Model {
       const avgTime = this.performancePoints.reduce((a, b) => a + b, 0) / batches;
       const maxTime = Math.max(...this.performancePoints);
       const minTime = Math.min(...this.performancePoints);
-      const avg = `Avg ${avgTime.toFixed(1)}ms`;
-      const max = `Max ${maxTime.toFixed(1)}ms`;
-      const min = `Min ${minTime.toFixed(1)}ms`;
+      const avg = `Avg ${this.formatDuration(avgTime)}`;
+      const max = `Max ${this.formatDuration(maxTime)}`;
+      const min = `Min ${this.formatDuration(minTime)}`;
       batchStats = `Batch Performance: ${avg}, ${min}, ${max}`;
       batchCount = `${batches} Batches / `;
     }
-    return {text: `${batchCount}${this.totalTime.toFixed(1)}ms`, batchStats};
+    return {text: `${batchCount}${this.formatDuration(this.totalTime)}`, batchStats};
   }
   selectSavedEntry() {
     if (this.selectedSavedEntry != null) {

@@ -474,6 +474,18 @@ svg.button-icon {
   font-size: 1rem;
 }
 
+.autocomplete-header .slds-radio_button .slds-radio_faux {
+  padding-inline: var(--slds-g-spacing-3, 0.75rem);
+}
+
+.autocomplete-header .slds-radio_button:first-child .slds-radio_faux {
+  padding-inline-start: var(--slds-g-spacing-4, 1rem);
+}
+
+.autocomplete-header .slds-radio_button:last-child .slds-radio_faux {
+  padding-inline-end: var(--slds-g-spacing-4, 1rem);
+}
+
 .autocomplete-results {
   overflow: hidden;
   display: flex;

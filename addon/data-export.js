@@ -23,7 +23,7 @@ const API_MODE = {
 const apiModeOptions = [
   {value: API_MODE.STANDARD, label: "Standard", title: "Query regular data through the REST API"},
   {value: API_MODE.TOOLING, label: "Tooling API", title: "With the tooling API you can query more metadata, but you cannot query regular data"},
-  {value: API_MODE.BULK, label: "Bulk API 2.0", title: "Run the query asynchronously and download the result as a CSV file. Best for large result sets"}
+  {value: API_MODE.BULK, label: "Bulk API", title: "Run the query asynchronously and download the result as a CSV file. Best for large result sets"}
 ];
 
 // Gets API mode for history entries, falling back to useToolingApi for older saves.

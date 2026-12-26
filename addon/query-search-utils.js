@@ -260,12 +260,15 @@ function renderQuery(query, terms) {
 
 // Renders one dropdown row. Callers decide whether labels apply: only saved queries
 // carry them, history entries are always a bare query.
-export function renderQueryItem({label, query, useToolingApi}, searchValue) {
+export function renderQueryItem({label, query, useToolingApi, apiMode}, searchValue) {
   const terms = parseSearch(searchValue).terms;
+  const isTooling = useToolingApi || apiMode === "Tooling";
+  const isBulk = !isTooling && apiMode === "Bulk";
   return h("span", {className: "sfir-query-item"},
     label && h("span", {className: "slds-badge slds-badge_inverse sfir-query-badge", title: "Saved query label"}, highlightText(label, terms, "label")),
     renderQuery(query || "", terms),
-    useToolingApi && h("span", {className: "slds-badge sfir-query-badge", title: "Uses Tooling API"}, "Tooling")
+    isTooling && h("span", {className: "slds-badge sfir-query-badge", title: "Uses Tooling API"}, "Tooling"),
+    isBulk && h("span", {className: "slds-badge sfir-query-badge", title: "Uses Bulk API 2.0"}, "Bulk")
   );
 }
 

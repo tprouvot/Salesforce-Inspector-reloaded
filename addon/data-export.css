@@ -735,7 +735,7 @@ svg.icon:hover {
 .query-tabs {
   display: flex;
   padding: 0;
-  margin-top: 10px;
+  margin-top: 12px;
   position: relative;
   overflow-x: auto;
   flex-wrap: nowrap;

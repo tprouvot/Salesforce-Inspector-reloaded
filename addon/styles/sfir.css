@@ -371,7 +371,7 @@ a.download-salesforce {
 
 .sfir-query-search {
   flex: none;
-  width: clamp(14rem, 22vw, 24rem);
+  width: clamp(13.75rem, 18vw, 24rem);
 }
 
 .sfir-combobox-search-icon {

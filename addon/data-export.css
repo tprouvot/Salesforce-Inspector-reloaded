@@ -743,7 +743,7 @@ svg.icon:hover {
 }
 
 .query-tab {
-  padding: 6px 16px;
+  padding: 6px 6px 6px 13px;
   cursor: pointer;
   background-color: light-dark(
     var(--slds-g-color-neutral-base-95),
@@ -755,7 +755,7 @@ svg.icon:hover {
   border-radius: 8px 8px 0 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   transition: all 0.2s ease;
   user-select: none;
 }
@@ -810,7 +810,7 @@ svg.icon:hover {
 
 .query-tab-name {
   cursor: pointer;
-  padding: 2px 4px;
+  padding: 2px;
   border-radius: 2px;
 }
 
@@ -831,11 +831,13 @@ svg.icon:hover {
 }
 
 .query-tab-close {
+  box-sizing: border-box;
   width: 20px;
   height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-bottom: 3px;
   border-radius: 50%;
   font-size: 16px;
   line-height: 1;

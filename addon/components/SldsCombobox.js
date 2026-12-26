@@ -499,7 +499,11 @@ export class QueryToolbar extends React.Component {
                 checked: source.id === id,
                 onChange: () => this.onSourceChange(id)
               }),
-              h("label", {className: "slds-radio_button__label", htmlFor: "sfir-query-source-" + id},
+              h("label", {
+                className: "slds-radio_button__label",
+                htmlFor: "sfir-query-source-" + id,
+                onClick: () => setTimeout(() => document.getElementById("query-search-input")?.focus(), 0)
+              },
                 h("span", {className: "slds-radio_faux"}, label)
               )
             )

@@ -2196,7 +2196,7 @@ class App extends React.Component {
         label: "History",
         entries: model.queryHistory.list,
         getResults: dropdownEntries,
-        renderEntry: renderEntry((entry, searchValue) => renderQueryItem({query: entry.query, useToolingApi: entry.useToolingApi}, searchValue)),
+        renderEntry: renderEntry((entry, searchValue) => renderQueryItem({query: entry.query, useToolingApi: entry.useToolingApi, apiMode: historyApiMode(entry)}, searchValue)),
         select: (entry) => { model.selectedHistoryEntry = entry; model.selectHistoryEntry(); model.didUpdate(); },
         remove: this.saveFlow.deleteHistory
       },
@@ -2205,7 +2205,7 @@ class App extends React.Component {
         label: "Saved",
         entries: model.savedHistory.list,
         getResults: dropdownEntries,
-        renderEntry: renderEntry((entry, searchValue) => renderQueryItem({...splitSavedQuery(entry.query), useToolingApi: entry.useToolingApi}, searchValue)),
+        renderEntry: renderEntry((entry, searchValue) => renderQueryItem({...splitSavedQuery(entry.query), useToolingApi: entry.useToolingApi, apiMode: historyApiMode(entry)}, searchValue)),
         select: (entry) => { model.selectedSavedEntry = entry; model.selectSavedEntry(); model.didUpdate(); },
         remove: this.saveFlow.deleteSaved
       },

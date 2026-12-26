@@ -442,3 +442,59 @@ a.download-salesforce {
 .sfir-combobox-option.slds-has-focus .sfir-combobox-delete {
   opacity: 1;
 }
+
+.sfir-bulk-jobs-btn {
+  position: relative;
+}
+
+.sfir-bulk-status-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--slds-g-color-neutral-base-100, #fff);
+}
+
+.sfir-bulk-status-dot_warning {
+  background-color: var(--slds-g-color-warning-base-50, #fe9339);
+}
+
+.sfir-bulk-status-dot_success {
+  background-color: var(--slds-g-color-success-base-50, #2e844a);
+}
+
+.sfir-bulk-status-dot_error {
+  background-color: var(--slds-g-color-error-base-50, #ea001e);
+}
+
+.sfir-bulk-history-query {
+  display: block;
+  font-size: var(--slds-g-font-scale-neg-1, 0.75rem);
+  background: none;
+  padding: 0;
+  border: none;
+  opacity: 0.9;
+}
+
+.sfir-bulk-history-list {
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.sfir-bulk-history-item {
+  padding-inline: var(--slds-g-spacing-2, 0.5rem);
+}
+
+.sfir-bulk-history-item:hover {
+  background-color: light-dark(
+    var(--slds-g-color-neutral-base-95),
+    var(--slds-g-color-neutral-base-15)
+  );
+}
+
+.sfir-bulk-history-badge {
+  padding: 0.1rem 0.375rem;
+  line-height: 1.25;
+}

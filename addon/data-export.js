@@ -1401,8 +1401,7 @@ class Model {
     }
   }
 
-  bulkElapsed() {
-    const job = this.bulkJob;
+  bulkElapsed(job = this.bulkJob) {
     if (!job) {
       return "";
     }
@@ -1415,7 +1414,10 @@ class Model {
     if (seconds < 60) {
       return `${seconds}s`;
     }
-    return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+    if (seconds < 3600) {
+      return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+    }
+    return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ${seconds % 60}s`;
   }
   doQueryPlan(){
     let vm = this; // eslint-disable-line consistent-this
@@ -1892,6 +1894,7 @@ class App extends React.Component {
   onDismissBulkJob() {
     let {model} = this.props;
     model.dismissBulkJob();
+    this.setState({bulkPanelOpen: false});
     model.didUpdate();
   }
   onRefreshBulkStatus() {
@@ -1904,7 +1907,9 @@ class App extends React.Component {
   }
   onToggleBulkPanel() {
     let {model} = this.props;
-    const open = this.state.bulkPanelOpen === null ? model.isBulk() : this.state.bulkPanelOpen;
+    const open = this.state.bulkPanelOpen === null
+      ? Boolean(model.bulkJob && model.isBulk())
+      : this.state.bulkPanelOpen;
     this.setState({bulkPanelOpen: !open});
   }
   onPrefHideRelationsChange() {
@@ -2319,8 +2324,62 @@ class App extends React.Component {
    */
   renderBulkPanel(model) {
     const job = model.bulkJob;
-    if (!job) {
+    if (!job && !this.state.bulkPanelOpen) {
       return null;
+    }
+    const historyMax = job ? model.bulkJobHistoryMax() - 1 : model.bulkJobHistoryMax();
+    const history = model.bulkJobStore.history.list
+      .filter(e => !job || e.jobId !== job.jobId)
+      .slice(0, historyMax);
+    const historyList = history.length === 0
+      ? h("p", {className: "slds-text-body_small slds-text-color_weak slds-m-top_xx-small"}, job ? "No other bulk jobs from the last 7 days." : "No bulk jobs from the last 7 days.")
+      : h("ul", {className: "slds-has-dividers_bottom-space slds-m-top_xx-small sfir-bulk-history-list"},
+        history.map(entry => {
+          const entryComplete = entry.state === BULK_STATE.JOB_COMPLETE;
+          const entryFailed = entry.state === BULK_STATE.FAILED || entry.state === BULK_STATE.ABORTED;
+          const entryTheme = entryComplete ? "success" : entryFailed ? "error" : "warning";
+          const entryElapsed = entry.completedAt ? model.bulkElapsed(entry) : "";
+          const sep = key => h("span", {key, className: "slds-m-horizontal_x-small slds-text-color_weak"}, "\u00b7");
+          return h("li", {key: entry.jobId, className: "slds-item slds-text-body_small sfir-bulk-history-item"},
+            h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
+              h("div", {className: "slds-truncate slds-p-right_small", title: entry.query},
+                entry.query ? h("code", {className: "slds-truncate sfir-bulk-history-query"}, entry.query) : null,
+                h("div", {className: "slds-grid slds-grid_vertical-align-center slds-m-top_xxx-small slds-text-color_weak"},
+                  h("span", {}, entry.jobId),
+                  sep("s1"),
+                  h("span", {}, new Date(entry.submittedAt).toLocaleString()),
+                  entryElapsed ? [sep("s1b"), h("span", {key: "el"}, entryElapsed)] : null,
+                  entry.recordCount != null ? [sep("s2"), h("span", {key: "rc"}, `${entry.recordCount.toLocaleString()} record${s(entry.recordCount)}`)] : null,
+                  h("span", {className: `slds-badge slds-theme_${entryTheme} slds-m-left_x-small sfir-bulk-history-badge`}, entry.state)
+                )
+              ),
+              entryComplete
+                ? h("a", {className: "slds-no-flex", href: "#", onClick: e => this.onDownloadBulkResults(e, entry.jobId)}, "Download")
+                : null
+            )
+          );
+        })
+      );
+
+    if (!job) {
+      return h("div", {className: "slds-box slds-box_x-small slds-m-horizontal_medium slds-m-top_small slds-m-bottom_small slds-theme_default"},
+        h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-m-bottom_x-small"},
+          h("div", {className: "slds-grid slds-grid_vertical-align-center"},
+            h("span", {className: "slds-text-title"}, "Bulk API 2.0 export"),
+            h("span", {className: "slds-text-body_small slds-text-color_weak slds-m-horizontal_xx-small"}, "\u00b7"),
+            h("span", {className: "slds-text-body_small slds-text-color_weak"}, "No active job")
+          ),
+          h("button", {type: "button", className: "slds-button slds-button_neutral", onClick: this.onToggleBulkPanel}, "Close")
+        ),
+        h("div", {className: "slds-m-top_x-small"},
+          h("button", {
+            type: "button",
+            className: "slds-button slds-button_neutral slds-button_stretch-none",
+            onClick: this.onToggleBulkHistory
+          }, this.state.showBulkHistory ? "Hide past bulk jobs" : `Show past bulk jobs (${history.length})`)
+        ),
+        !this.state.showBulkHistory ? null : historyList
+      );
     }
     const complete = job.state === BULK_STATE.JOB_COMPLETE;
     const failed = job.state === BULK_STATE.FAILED || job.state === BULK_STATE.ABORTED;
@@ -2345,7 +2404,7 @@ class App extends React.Component {
     );
 
     if (!open) {
-      return h("div", {className: "slds-box slds-box_x-small slds-m-horizontal_medium slds-m-top_small slds-m-bottom_medium slds-theme_default"},
+      return h("div", {className: "slds-box slds-box_x-small slds-m-horizontal_medium slds-m-top_small slds-m-bottom_small slds-theme_default"},
         h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
           titleBar,
           h("div", {className: "slds-button-group"},
@@ -2356,8 +2415,6 @@ class App extends React.Component {
       );
     }
 
-    const historyMax = model.bulkJobHistoryMax() - 1;
-    const history = model.bulkJobStore.history.list.filter(e => e.jobId !== job.jobId).slice(0, historyMax);
     const field = (label, value) => h("div", {key: label, className: "slds-col slds-size_1-of-2 slds-large-size_1-of-4 slds-p-right_small slds-p-bottom_xx-small"},
       h("dt", {className: "slds-text-title slds-truncate"}, label),
       h("dd", {className: "slds-text-body_small slds-truncate", title: String(value)}, value)
@@ -2438,25 +2495,7 @@ class App extends React.Component {
           onClick: this.onToggleBulkHistory
         }, this.state.showBulkHistory ? "Hide past bulk jobs" : `Show past bulk jobs (${history.length})`)
       ),
-      !this.state.showBulkHistory ? null : history.length === 0
-        ? h("p", {className: "slds-text-body_small slds-text-color_weak slds-m-top_xx-small"}, "No other bulk jobs from the last 7 days.")
-        : h("ul", {className: "slds-has-dividers_bottom-space slds-m-top_xx-small"},
-          history.map(entry => h("li", {key: entry.jobId, className: "slds-item slds-text-body_small"},
-            h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
-              h("div", {className: "slds-truncate", title: entry.query},
-                h("span", {className: "slds-text-title"}, entry.jobId),
-                " \u00b7 ",
-                h("span", {}, new Date(entry.submittedAt).toLocaleString()),
-                " \u00b7 ",
-                h("span", {}, entry.state),
-                entry.query ? h("div", {className: "slds-truncate slds-text-color_weak"}, entry.query) : null
-              ),
-              entry.state === BULK_STATE.JOB_COMPLETE
-                ? h("a", {href: "#", onClick: e => this.onDownloadBulkResults(e, entry.jobId)}, "Download")
-                : null
-            )
-          ))
-        )
+      !this.state.showBulkHistory ? null : historyList
     );
   }
 
@@ -2476,6 +2515,12 @@ class App extends React.Component {
     const visibleSuggestions = showSuggestions ? model.autocompleteResults.results : [];
     const visibleTitle = showSuggestions ? model.autocompleteResults.title : "";
 
+    const bulkJob = model.bulkJob;
+    const bulkComplete = bulkJob?.state === BULK_STATE.JOB_COMPLETE;
+    const bulkFailed = bulkJob?.state === BULK_STATE.FAILED || bulkJob?.state === BULK_STATE.ABORTED;
+    const bulkDotTheme = bulkJob ? (bulkComplete ? "success" : bulkFailed ? "error" : "warning") : null;
+    const bulkTitle = bulkJob ? `Toggle Bulk API 2.0 panel (${bulkJob.state})` : "Toggle Bulk API 2.0 panel";
+
     // Define utility items for this page (injected as "slots")
     const utilityItems = [
       // Agentforce button (conditional)
@@ -2491,6 +2536,24 @@ class App extends React.Component {
       h("svg", {className: "slds-button__icon", "aria-hidden": "true"},
         h("use", {xlinkHref: "symbols.svg#einstein"})
       )
+      )
+      ),
+      // Bulk panel toggle button
+      h("div", {
+        key: "bulk-jobs-btn",
+        className: "slds-builder-header__utilities-item slds-p-top_x-small slds-p-horizontal_x-small sfir-border-none"
+      },
+      h("button", {
+        type: "button",
+        className: "slds-button slds-button_icon slds-button_icon-border-filled sfir-bulk-jobs-btn",
+        title: bulkTitle,
+        "aria-label": bulkTitle,
+        onClick: this.onToggleBulkPanel
+      },
+      h("svg", {className: "slds-button__icon", "aria-hidden": "true"},
+        h("use", {xlinkHref: "symbols.svg#inspector_panel"})
+      ),
+      bulkDotTheme && h("span", {className: `sfir-bulk-status-dot sfir-bulk-status-dot_${bulkDotTheme}`})
       )
       ),
       // Help button
@@ -2523,7 +2586,7 @@ class App extends React.Component {
       this.saveFlow.render(),
 
       h("div", {className: "slds-m-top_xx-large sfir-page-container"},
-        h("div", {className: "slds-card slds-m-around_medium"},
+        h("div", {className: "slds-card slds-m-top_medium slds-m-horizontal_medium slds-m-bottom_small"},
           h("div", {className: "slds-card__body slds-card__body_inner"},
             h("div", {},
             ),
@@ -2720,7 +2783,7 @@ class App extends React.Component {
             id: "result-area",
             style: {
               flex: "1 1 0",
-              minHeight: 0,
+              minHeight: "110px",
               display: "flex",
               flexDirection: "column"
             }
@@ -2801,7 +2864,9 @@ class App extends React.Component {
             h("div", {
               className: "slds-text-body_small slds-text-color_weak slds-p-around_medium",
               hidden: !model.isResultTableHidden() || model.exportError != null
-            }, "Bulk API 2.0 downloads the result as a CSV file rather than rendering it here. Use the panel above to track the job."),
+            }, model.bulkJob || this.state.bulkPanelOpen
+              ? "Bulk API 2.0 downloads the result as a CSV file rather than rendering it here. Use the panel above to track the job."
+              : "Bulk API 2.0 downloads the result as a CSV file rather than rendering it here. Run a query to track the job, or use the Bulk API panel button in the header to view past jobs."),
             h("div", {
               ref: "scroller",
               hidden: model.exportError != null || model.isResultTableHidden(),

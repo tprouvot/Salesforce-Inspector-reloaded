@@ -715,7 +715,7 @@ async function loadEffectivePermissions(userIds, ref) {
     } else if (a.PermissionSetGroupId) {
       label = "Group: " + (a.PermissionSetGroup?.MasterLabel || a.PermissionSetGroupId);
     } else {
-      label = a.PermissionSet?.Label || a.PermissionSetId;
+      label = "Permission set: " + (a.PermissionSet?.Label || a.PermissionSetId);
     }
     sourceLabel.set(a.PermissionSetId, label);
   }
@@ -926,7 +926,12 @@ function assignmentSource(r) {
   if (r.PermissionSetGroup?.MasterLabel) {
     return "Group: " + r.PermissionSetGroup.MasterLabel;
   }
-  return r.PermissionSet?.Label || "";
+  return r.PermissionSet?.Label ? "Permission set: " + r.PermissionSet.Label : "";
+}
+
+function sortSources(items) {
+  const rank = s => s.startsWith("Profile: ") ? 0 : s.startsWith("Group: ") ? 1 : s.startsWith("Permission set: ") ? 2 : 3;
+  return [...new Set(items)].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
 let sobjectListCache = null;
@@ -4108,7 +4113,7 @@ class CompareTab extends React.Component {
       snapshots: null, effective: null, loading: false, loadingPerms: false,
       fieldObject: null, fieldPerms: null, loadingFields: false, error: null,
       editing: false, edits: {}, reviewingEdits: false, savingEdits: false,
-      sourceTip: null
+      sourceTip: null, objectLabels: null, fieldLabels: null
     };
     this.loadSeq = 0;
   }
@@ -4180,9 +4185,16 @@ class CompareTab extends React.Component {
     this.permsLoadingFor = seq;
     this.setState({loadingPerms: true});
     try {
-      const effective = await loadEffectivePermissions(ids, ref);
+      const [effective, objList] = await Promise.all([
+        loadEffectivePermissions(ids, ref),
+        this.state.objectLabels ? Promise.resolve(null) : loadSobjectNames().catch(() => [])
+      ]);
       if (seq === this.loadSeq) {
-        this.setState({effective, loadingPerms: false});
+        this.setState(s => ({
+          effective,
+          loadingPerms: false,
+          objectLabels: s.objectLabels || new Map((objList || []).map(o => [o.id, o.label]))
+        }));
       }
     } catch (err) {
       this.permsLoadingFor = null;
@@ -4191,10 +4203,14 @@ class CompareTab extends React.Component {
   }
 
   async loadFields(obj) {
-    this.setState({fieldObject: obj, loadingFields: true, fieldPerms: null});
+    this.setState({fieldObject: obj, loadingFields: true, fieldPerms: null, fieldLabels: null});
     try {
-      const fieldPerms = await loadFieldPermissions(this.state.effective, obj.id);
-      this.setState({fieldPerms, loadingFields: false});
+      const [fieldPerms, describe] = await Promise.all([
+        loadFieldPermissions(this.state.effective, obj.id),
+        sfConn.rest(`${api()}/sobjects/${encodeURIComponent(obj.id)}/describe`).catch(() => null)
+      ]);
+      const fieldLabels = new Map((describe?.fields || []).map(f => [f.name, f.label]));
+      this.setState({fieldPerms, fieldLabels, loadingFields: false});
     } catch (err) {
       this.setState({loadingFields: false, error: err.message});
     }
@@ -4260,7 +4276,7 @@ class CompareTab extends React.Component {
       (ref.systemPermissionFields || []).forEach(p => {
         const values = users.map(u => {
           const src = effective.system.get(u.Id)?.get(p.name);
-          const unique = src ? [...new Set(src)] : null;
+          const unique = src ? sortSources(src) : null;
           return {on: !!unique, text: unique ? "Yes" : "", sources: unique ? [{label: "Granted by", items: unique}] : null};
         });
         if (!values.some(v => v.on)) {
@@ -4269,38 +4285,46 @@ class CompareTab extends React.Component {
         rows.push({key: "sp-" + p.name, group: "System permissions", label: p.label, sub: p.name, values});
       });
     } else if (view === "objects" && effective) {
+      const {objectLabels} = this.state;
       const all = new Set();
       users.forEach(u => effective.objects.get(u.Id)?.forEach((_, k) => all.add(k)));
-      [...all].sort().forEach(obj => {
-        const values = users.map(u => {
-          const o = effective.objects.get(u.Id)?.get(obj);
-          if (!o) {
-            return {text: "", on: false};
+      [...all].map(obj => ({obj, label: objectLabels?.get(obj) || obj}))
+        .sort((a, b) => a.label.localeCompare(b.label) || a.obj.localeCompare(b.obj))
+        .forEach(({obj, label}) => {
+          const values = users.map(u => {
+            const o = effective.objects.get(u.Id)?.get(obj);
+            if (!o) {
+              return {text: "", on: false};
+            }
+            const letters = OBJ_LETTERS.filter(([k]) => o[k].length).map(([, l]) => l).join(" ");
+            const sources = OBJ_LETTERS.filter(([k]) => o[k].length).map(([k, , lbl]) => ({label: lbl, items: sortSources(o[k])}));
+            return {text: letters, sources: sources.length ? sources : null, on: !!letters};
+          });
+          if (!values.some(v => v.on)) {
+            return;
           }
-          const letters = OBJ_LETTERS.filter(([k]) => o[k].length).map(([, l]) => l).join(" ");
-          const sources = OBJ_LETTERS.filter(([k]) => o[k].length).map(([k, , label]) => ({label, items: [...new Set(o[k])]}));
-          return {text: letters, sources: sources.length ? sources : null, on: !!letters};
+          rows.push({key: "obj-" + obj, group: "Objects", label, sub: obj, values, mono: true});
         });
-        if (!values.some(v => v.on)) {
-          return;
-        }
-        rows.push({key: "obj-" + obj, group: "Objects", label: obj, values, mono: true});
-      });
     } else if (view === "fields" && fieldPerms) {
+      const {fieldLabels} = this.state;
       const all = new Set();
       users.forEach(u => fieldPerms.get(u.Id)?.forEach((_, k) => all.add(k)));
-      [...all].sort().forEach(field => {
-        const values = users.map(u => {
-          const f = fieldPerms.get(u.Id)?.get(field);
-          const text = f?.edit.length ? "Edit" : f?.read.length ? "Read" : "";
-          const sources = f ? [
-            f.read.length ? {label: "Read", items: [...new Set(f.read)]} : null,
-            f.edit.length ? {label: "Edit", items: [...new Set(f.edit)]} : null
-          ].filter(Boolean) : [];
-          return {text, sources: sources.length ? sources : null, on: !!text};
+      [...all].map(field => {
+        const apiName = field.split(".").slice(1).join(".");
+        return {field, label: fieldLabels?.get(apiName) || apiName};
+      }).sort((a, b) => a.label.localeCompare(b.label) || a.field.localeCompare(b.field))
+        .forEach(({field, label}) => {
+          const values = users.map(u => {
+            const f = fieldPerms.get(u.Id)?.get(field);
+            const text = f?.edit.length ? "Edit" : f?.read.length ? "Read" : "";
+            const sources = f ? [
+              f.read.length ? {label: "Read", items: sortSources(f.read)} : null,
+              f.edit.length ? {label: "Edit", items: sortSources(f.edit)} : null
+            ].filter(Boolean) : [];
+            return {text, sources: sources.length ? sources : null, on: !!text};
+          });
+          rows.push({key: "fld-" + field, group: "Fields", label, sub: field, values});
         });
-        rows.push({key: "fld-" + field, group: "Fields", label: field.split(".").slice(1).join("."), sub: field, values});
-      });
     }
     return rows;
   }
@@ -4564,15 +4588,23 @@ class CompareTab extends React.Component {
 
   exportCsv(rows) {
     const users = this.orderedUsers();
-    const includeApiName = this.state.view !== "objects";
-    const header = includeApiName
-      ? ["Group", "Item", "API name", ...users.map(u => u.Name + " (" + u.Username + ")")]
-      : ["Group", "Item", ...users.map(u => u.Name + " (" + u.Username + ")")];
+    const {view} = this.state;
+    const emptyTextFor = r => {
+      if (view === "objects" || view === "fields") {
+        return "No access";
+      }
+      if (view === "system" || (view === "access" && r.category)) {
+        return "No";
+      }
+      return "";
+    };
+    const header = ["Group", "Item", "API name", ...users.map(u => u.Name + " (" + u.Username + ")")];
     const csv = toCsv(header,
-      rows.map(r => includeApiName
-        ? [r.group, r.label, r.sub || "", ...r.values.map(v => v.text)]
-        : [r.group, r.label, ...r.values.map(v => v.text)]));
-    downloadCsvFile(csv, `user-compare-${this.state.view}.csv`);
+      rows.map(r => {
+        const empty = emptyTextFor(r);
+        return [r.group, r.label, r.sub || "", ...r.values.map(v => v.text || empty)];
+      }));
+    downloadCsvFile(csv, `user-compare-${view}.csv`);
   }
 
   renderMatrix() {

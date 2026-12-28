@@ -200,6 +200,11 @@
   border-spacing: 0;
 }
 
+.uc-matrix tbody th,
+.uc-matrix tbody td {
+  vertical-align: middle;
+}
+
 .uc-matrix thead th {
   position: sticky;
   top: 0;

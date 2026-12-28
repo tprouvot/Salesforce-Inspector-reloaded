@@ -1,5 +1,19 @@
+.uc-compare-toolbar {
+  row-gap: var(--slds-g-spacing-2, 0.5rem);
+}
+
+.uc-compare-toggle {
+  display: flex;
+  align-items: center;
+  min-height: 2rem;
+}
+
 .uc-page {
   padding: 0 var(--slds-g-spacing-5, 1.5rem) 3.5rem;
+}
+
+.uc-page_no-footer {
+  padding-bottom: var(--slds-g-spacing-3, 0.75rem);
 }
 
 .uc-page [hidden] {
@@ -227,6 +241,59 @@
   background: var(--slds-g-color-warning-container-1, #fef1ee);
 }
 
+.uc-dirty {
+  background: var(--slds-g-color-accent-container-1-soft, #eef4ff);
+  box-shadow: inset 0 0 0 1px var(--slds-g-color-accent-2, #0176d3);
+}
+
+.uc-source-cell {
+  cursor: help;
+}
+
+.uc-popover {
+  position: fixed;
+  z-index: 9000;
+  width: max-content;
+  max-width: 24rem;
+  max-height: 30rem;
+  overflow-y: auto;
+  padding: var(--slds-g-spacing-2, 0.5rem) var(--slds-g-spacing-3, 0.75rem);
+  background: var(--slds-g-color-surface-container-1, #fff);
+  color: var(--slds-g-color-on-surface-1, #181818);
+  border: var(--slds-g-sizing-border-1, 1px) solid var(--slds-g-color-border-1, #c9c9c9);
+  border-radius: var(--slds-g-radius-border-3, 0.5rem);
+  box-shadow: var(--slds-g-shadow-4, 0 4px 16px rgba(0, 0, 0, 0.16));
+  font-size: var(--slds-g-font-scale-neg-1, 0.75rem);
+  line-height: 1.3;
+}
+
+.uc-popover-title {
+  font-weight: var(--slds-g-font-weight-7, 700);
+}
+
+.uc-popover-subtitle {
+  color: var(--slds-g-color-on-surface-2, #5c5c5c);
+  margin-bottom: var(--slds-g-spacing-1, 0.25rem);
+}
+
+.uc-popover-group + .uc-popover-group {
+  margin-top: var(--slds-g-spacing-1, 0.25rem);
+  padding-top: var(--slds-g-spacing-1, 0.25rem);
+  border-top: var(--slds-g-sizing-border-1, 1px) solid var(--slds-g-color-border-1, #e5e5e5);
+}
+
+.uc-popover-label {
+  font-weight: var(--slds-g-font-weight-6, 600);
+  color: var(--slds-g-color-on-surface-2, #444);
+  margin-bottom: 0.125rem;
+}
+
+.uc-popover-items {
+  margin: 0;
+  padding-left: 1rem;
+  list-style: disc;
+}
+
 .uc-baseline {
   box-shadow: inset 0 -2px 0 var(--slds-g-color-accent-2, #0176d3);
 }
@@ -408,7 +475,7 @@
 
 @media (min-width: 48em) {
   .uc-lookup-action {
-    margin-top: 1.375rem;
+    margin-top: 1.694rem;
   }
 }
 

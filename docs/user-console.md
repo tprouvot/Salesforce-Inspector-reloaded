@@ -231,8 +231,8 @@ Undo shows what it will do first. It then reactivates users, restores their acce
 
 ## Compare users
 
-1. Open the **Compare** tab and add 2 to 10 users.
-2. The first user is the **baseline**. Cells that differ from the baseline are highlighted. Select **Set as baseline** under another user to change it.
+1. Open the **Compare** tab and add 1 to 10 users. With 1 user, all values are shown without diff highlighting.
+2. With 2 or more users, the first user is the **baseline**. Cells that differ from the baseline are highlighted. Select **Set as baseline** under another user to change it.
 3. Switch between views:
 
    | View | Shows |
@@ -249,7 +249,8 @@ Undo shows what it will do first. It then reactivates users, restores their acce
 
 **Act on the differences:**
 
-- **Copy …'s access to others:** opens Assign with whatever the others are missing. Review it there before running.
+- **Edit settings** *(User settings view)*: turns updateable fields into inline inputs so you can edit them in place. Read-only fields stay plain text, and blank fields appear so you can fill them in. Changes are highlighted until you select **Save**, review the before/after summary, and confirm. Select **Cancel** to discard.
+- **Copy …'s access to others:** opens Assign with whatever the others are missing (shown with 2 or more users). Review it there before running.
 - **Clone …:** opens Clone with the baseline user.
 - **CSV:** downloads what you see.
 
@@ -274,7 +275,7 @@ Tick users, or the header box to select every visible row, then:
 
 | Action | What it does |
 | --- | --- |
-| **Compare** | Opens Compare with the selected users (2 to 10). |
+| **Compare** | Opens Compare with the selected users (1 to 10). |
 | **Assign access** | Opens Assign with the selected users. |
 | **Remove** | Opens Remove with the selected users. When you searched for permission sets, groups, queues or licenses, they're already selected for removal. |
 | **CSV** | Downloads the visible results. |

@@ -105,7 +105,7 @@ function to18(id) {
   for (let block = 0; block < 3; block++) {
     let flags = 0;
     for (let i = 0; i < 5; i++) {
-      const c = id.charAt(block * 5 + i);
+      const c = id.charAt((block * 5) + i);
       if (c >= "A" && c <= "Z") {
         flags += 1 << i;
       }
@@ -682,6 +682,18 @@ function bundleFromSnapshot(snapshot, ref) {
     bundle[key] = [...snapshot.assignments[key].keys()].filter(id => ref.items[key].has(id));
   }
   return bundle;
+}
+
+function itemApiName(ref, key, id) {
+  const raw = ref?.items[key]?.get(id)?.raw;
+  if (!raw) {
+    return "";
+  }
+  const name = raw.DeveloperName || raw.Name || "";
+  if (raw.NamespacePrefix) {
+    return name ? `${raw.NamespacePrefix}__${name}` : raw.NamespacePrefix;
+  }
+  return name;
 }
 
 /**
@@ -1636,7 +1648,7 @@ function saveLastRemoval(sfHost, log) {
 function loadLastRemoval(sfHost) {
   try {
     return JSON.parse(localStorage.getItem(lastRemovalKey(sfHost)) || "null");
-  } catch (e) {
+  } catch {
     return null;
   }
 }
@@ -1652,8 +1664,9 @@ function summarizeLog(log) {
     if (e.action === "Create user") {
       if (e.status === "success") {
         s.usersCreated++;
+      } else {
+        s.usersFailed++;
       }
-      else s.usersFailed++;
     }
   }
   return s;
@@ -1687,7 +1700,7 @@ function templateKey(sfHost) {
 function loadTemplates(sfHost) {
   try {
     return JSON.parse(localStorage.getItem(templateKey(sfHost)) || "[]");
-  } catch (e) {
+  } catch {
     return [];
   }
 }
@@ -1935,8 +1948,8 @@ function Checkbox({label, checked, onChange, disabled, id, help}) {
 
 function Toggle({label, checked, onChange, id}) {
   return h("div", {className: "slds-form-element"},
-    h("label", {className: "slds-checkbox_toggle slds-grid", htmlFor: id},
-      h("span", {className: "slds-form-element__label slds-m-bottom_none"}, label),
+    h("label", {className: "slds-checkbox_toggle slds-grid slds-grid_vertical-align-center", htmlFor: id},
+      h("span", {className: "slds-form-element__label slds-m-bottom_none slds-p-top_none"}, label),
       h("input", {type: "checkbox", id, checked: !!checked, onChange: e => onChange(e.target.checked)}),
       h("span", {className: "slds-checkbox_faux_container", "aria-live": "assertive"},
         h("span", {className: "slds-checkbox_faux"})
@@ -1961,12 +1974,27 @@ function Select({label, value, options, onChange, id, required, disabled, placeh
   );
 }
 
-function TextInput({label, value, onChange, id, placeholder, required, type = "text", error, disabled, onKeyDown, className = ""}) {
+function TextInput({label, value, onChange, id, placeholder, required, type = "text", error, disabled, onKeyDown, className = "", searchable = false}) {
+  const input = h("input", {className: "slds-input", id, type, value: value || "", placeholder, disabled, onKeyDown, onChange: e => onChange(e.target.value)});
   return h("div", {className: "slds-form-element " + (error ? "slds-has-error " : "") + className},
     label ? h("label", {className: "slds-form-element__label", htmlFor: id},
       required ? h("abbr", {className: "slds-required", title: "required"}, "*") : null, label) : null,
-    h("div", {className: "slds-form-element__control"},
-      h("input", {className: "slds-input", id, type, value: value || "", placeholder, disabled, onKeyDown, onChange: e => onChange(e.target.value)})
+    h("div", {className: "slds-form-element__control" + (searchable ? " slds-input-has-icon slds-input-has-icon_right" : "")},
+      input,
+      searchable
+        ? (value
+          ? h("button", {
+            type: "button",
+            className: "slds-button slds-button_icon slds-input__icon slds-input__icon_right",
+            title: "Clear",
+            onMouseDown: e => e.preventDefault(),
+            onClick: () => onChange("")
+          },
+          h(Icon, {name: "close", className: "slds-button__icon"}),
+          h("span", {className: "slds-assistive-text"}, "Clear"))
+          : h("span", {className: "slds-icon_container slds-input__icon slds-input__icon_right"},
+            h(Icon, {name: "search", className: "slds-icon slds-icon_x-small slds-icon-text-default"})))
+        : null
     ),
     error ? h("div", {className: "slds-form-element__help"}, error) : null
   );
@@ -2205,9 +2233,22 @@ class Lookup extends React.Component {
                 onBlur: () => this.onBlur(),
                 onKeyDown: e => this.onKeyDown(e)
               }),
-              h("span", {className: "slds-icon_container slds-input__icon slds-input__icon_right"},
-                h(Icon, {name: "search", className: "slds-icon slds-icon_x-small slds-icon-text-default"})
-              )
+              term
+                ? h("button", {
+                  type: "button",
+                  className: "slds-button slds-button_icon slds-input__icon slds-input__icon_right",
+                  title: "Clear",
+                  onMouseDown: e => e.preventDefault(),
+                  onClick: () => {
+                    this.onInput("");
+                    this.inputEl?.focus();
+                  }
+                },
+                h(Icon, {name: "close", className: "slds-button__icon"}),
+                h("span", {className: "slds-assistive-text"}, "Clear"))
+                : h("span", {className: "slds-icon_container slds-input__icon slds-input__icon_right"},
+                  h(Icon, {name: "search", className: "slds-icon slds-icon_x-small slds-icon-text-default"})
+                )
             ),
             showDropdown ? h("div", {
               id: listId,
@@ -2473,9 +2514,9 @@ class AccessPicker extends React.Component {
       return h(Section, {key, title: c.label, count: selected.length, defaultOpen: key === "ps" || key === "psg" || selected.length > 0},
         h(Lookup, {
           id: `${idPrefix}-${key}`,
-          placeholder: !ref ? "Loading…" : loaded ? `Search ${map.size} ${c.label.toLowerCase()}` : `Search ${c.label.toLowerCase()}`,
-          disabled: !map,
+          placeholder: loaded ? `Search ${map.size} ${c.label.toLowerCase()}` : `Search ${c.label.toLowerCase()}`,
           ...lookupState(ref, key),
+          loading: !ref || lookupState(ref, key).loading,
           options: map ? [...map.values()] : [],
           excludeIds: selectedSet,
           onSelect: o => this.setCategory(key, [...selected, o.id])
@@ -2645,8 +2686,8 @@ class ResultsTable extends React.Component {
             h("span", {className: "slds-radio_faux"}, label))
         ))
       ),
-      rows.length === 0 ? h(EmptyState, {title: "Nothing to show"}) :
-        h("div", {className: "uc-results-scroll"},
+      rows.length === 0 ? h(EmptyState, {title: "Nothing to show"})
+        : h("div", {className: "uc-results-scroll"},
           h("table", {className: "slds-table slds-table_cell-buffer slds-table_bordered slds-table_fixed-layout"},
             h("thead", {},
               h("tr", {className: "slds-line-height_reset"},
@@ -3196,7 +3237,6 @@ class NewUsersTab extends React.Component {
     const {org: ref} = this.props;
     const {profile, role, locale} = this.state;
     const localeLabels = {TimeZoneSidKey: "Time zone", LocaleSidKey: "Locale", LanguageLocaleKey: "Language", EmailEncodingKey: "Email encoding"};
-    const approvalLabel = APPROVAL_EMAIL_OPTIONS.find(o => o.value === this.state.approvalEmails)?.label;
     return h(CollapsibleCard, {
       id: `uc-${this.props.tabKey}-profile-card`, title: "Profile, role and locale", icon: "settings",
       summary: [profile?.label || "No profile", role?.label, locale.TimeZoneSidKey, locale.LocaleSidKey].filter(Boolean).join(", ")
@@ -3206,10 +3246,10 @@ class NewUsersTab extends React.Component {
           id: `uc-${this.props.tabKey}-profile`,
           label: "Profile",
           required: true,
-          placeholder: ref ? "Search profiles" : "Loading…",
-          disabled: !ref,
+          placeholder: "Search profiles",
           options: ref ? [...ref.profiles.values()] : [],
           ...lookupState(ref, "profiles"),
+          loading: !ref || lookupState(ref, "profiles").loading,
           selected: profile,
           onSelect: o => this.setState({profile: o, validation: null}),
           onClear: () => this.setState({profile: null, validation: null})
@@ -3217,10 +3257,10 @@ class NewUsersTab extends React.Component {
         h(SingleLookup, {
           id: `uc-${this.props.tabKey}-role`,
           label: "Role",
-          placeholder: ref ? "Search roles (optional)" : "Loading…",
-          disabled: !ref,
+          placeholder: "Search roles (optional)",
           options: ref ? [...ref.roles.values()] : [],
           ...lookupState(ref, "roles"),
+          loading: !ref || lookupState(ref, "roles").loading,
           selected: role,
           onSelect: o => this.setState({role: o}),
           onClear: () => this.setState({role: null})
@@ -3231,17 +3271,18 @@ class NewUsersTab extends React.Component {
               id: `uc-${this.props.tabKey}-${f}`,
               label: localeLabels[f],
               value: locale[f],
-              placeholder: ref ? undefined : "Loading…",
+              placeholder: ref ? undefined : "Select…",
               disabled: !ref,
               options: ref ? picklistOptions(ref, f) : [],
               onChange: v => this.setState(s => ({locale: {...s.locale, [f]: v}}))
             })
           ))
         ),
-        this.approvalSupported ? h(Select, {
+        !ref || this.approvalSupported ? h(Select, {
           id: `uc-${this.props.tabKey}-approval-emails`,
           label: "Receive approval request emails",
           value: this.state.approvalEmails,
+          disabled: !ref,
           options: APPROVAL_EMAIL_OPTIONS,
           onChange: v => this.setState({approvalEmails: v})
         }) : null
@@ -3427,8 +3468,8 @@ class NewUsersTab extends React.Component {
     h(Lookup, {
       id: `uc-${tabKey}-modal-add-field`,
       label: "User field",
-      placeholder: ref ? "Search User fields" : "Loading…",
-      disabled: !ref,
+      placeholder: "Search User fields",
+      loading: !ref,
       options: ref ? extraFieldOptions(ref) : [],
       excludeIds: have,
       maxOptions: Infinity,
@@ -4065,7 +4106,9 @@ class CompareTab extends React.Component {
     this.state = {
       users: [], baselineId: null, view: "access", diffOnly: true, filter: "",
       snapshots: null, effective: null, loading: false, loadingPerms: false,
-      fieldObject: null, fieldPerms: null, loadingFields: false, error: null
+      fieldObject: null, fieldPerms: null, loadingFields: false, error: null,
+      editing: false, edits: {}, reviewingEdits: false, savingEdits: false,
+      sourceTip: null
     };
     this.loadSeq = 0;
   }
@@ -4080,10 +4123,12 @@ class CompareTab extends React.Component {
     if (prefillChanged(prev.prefill, this.props.prefill)) {
       this.applyPrefill(this.props.prefill);
     }
-    if (prevState.users !== this.state.users || (!prev.org && this.props.org && this.state.users.length >= 2 && !this.state.snapshots)) {
+    if (prevState.users !== this.state.users || (!prev.org && this.props.org && this.state.users.length >= 1 && !this.state.snapshots)) {
       this.reload();
     }
     if (prevState.view !== this.state.view && ["system", "objects", "fields"].includes(this.state.view) && !this.state.effective) {
+      this.loadPerms();
+    } else if (!prev.org && this.props.org && ["system", "objects", "fields"].includes(this.state.view) && !this.state.effective) {
       this.loadPerms();
     }
   }
@@ -4101,8 +4146,8 @@ class CompareTab extends React.Component {
     const {org: ref} = this.props;
     const ids = this.state.users.map(u => u.Id);
     const seq = ++this.loadSeq;
-    this.setState({effective: null, fieldPerms: null, error: null});
-    if (!ref || ids.length < 2) {
+    this.setState({effective: null, fieldPerms: null, error: null, edits: {}, editing: false, reviewingEdits: false});
+    if (!ref || ids.length < 1) {
       this.setState({snapshots: null});
       return;
     }
@@ -4128,7 +4173,7 @@ class CompareTab extends React.Component {
   async loadPerms() {
     const {org: ref} = this.props;
     const ids = this.state.users.map(u => u.Id);
-    if (ids.length < 2 || this.permsLoadingFor === this.loadSeq) {
+    if (!ref || ids.length < 1 || this.permsLoadingFor === this.loadSeq) {
       return;
     }
     const seq = this.loadSeq;
@@ -4186,9 +4231,9 @@ class CompareTab extends React.Component {
       for (const key of CATEGORY_ORDER) {
         const all = new Set();
         users.forEach(u => snap(u.Id)?.assignments[key].forEach((_, id) => all.add(id)));
-        [...all].map(id => ({id, label: itemLabel(ref, key, id)})).sort((a, b) => a.label.localeCompare(b.label)).forEach(item => {
+        [...all].map(id => ({id, label: itemLabel(ref, key, id), apiName: itemApiName(ref, key, id)})).sort((a, b) => a.label.localeCompare(b.label)).forEach(item => {
           rows.push({
-            key: key + "-" + item.id, group: CATEGORIES[key].label, label: item.label, category: key, itemId: item.id,
+            key: key + "-" + item.id, group: CATEGORIES[key].label, label: item.label, sub: item.apiName, category: key, itemId: item.id,
             values: users.map(u => {
               const on = snap(u.Id)?.assignments[key].has(item.id);
               return {on, text: on ? "Yes" : ""};
@@ -4199,21 +4244,24 @@ class CompareTab extends React.Component {
     } else if (view === "settings") {
       const fields = [...LOCALE_FIELDS.map(n => ({name: n, label: ref.fieldsByName.get(n)?.label || n, group: "Locale"})), ...copyableUserFields(ref).map(f => ({...f, group: FIELD_GROUPS.find(g => g.key === f.group)?.label}))];
       fields.forEach(f => {
+        const meta = ref.fieldsByName.get(f.name);
         const values = users.map(u => {
           const v = snap(u.Id)?.user[f.name];
           const text = v === null || v === undefined ? "" : typeof v === "boolean" ? (v ? "Yes" : "No") : String(v);
-          return {text, title: text};
+          return {text, title: text, userId: u.Id, fieldName: f.name, raw: v};
         });
-        if (values.every(v => v.text === "" || v.text === "No")) {
+        const hasEdit = users.some(u => this.state.edits[u.Id] && f.name in this.state.edits[u.Id]);
+        if (!hasEdit && !this.state.editing && values.every(v => v.text === "" || v.text === "No")) {
           return;
         }
-        rows.push({key: "f-" + f.name, group: f.group, label: f.label, sub: f.name, values});
+        rows.push({key: "f-" + f.name, group: f.group, label: f.label, sub: f.name, values, field: meta, editable: !!meta?.updateable});
       });
     } else if (view === "system" && effective) {
       (ref.systemPermissionFields || []).forEach(p => {
         const values = users.map(u => {
           const src = effective.system.get(u.Id)?.get(p.name);
-          return {on: !!src, text: src ? "Yes" : "", title: src ? "Granted by: " + [...new Set(src)].join(", ") : ""};
+          const unique = src ? [...new Set(src)] : null;
+          return {on: !!unique, text: unique ? "Yes" : "", sources: unique ? [{label: "Granted by", items: unique}] : null};
         });
         if (!values.some(v => v.on)) {
           return;
@@ -4230,8 +4278,8 @@ class CompareTab extends React.Component {
             return {text: "", on: false};
           }
           const letters = OBJ_LETTERS.filter(([k]) => o[k].length).map(([, l]) => l).join(" ");
-          const title = OBJ_LETTERS.filter(([k]) => o[k].length).map(([k, , label]) => `${label}: ${[...new Set(o[k])].join(", ")}`).join("\n");
-          return {text: letters, title, on: !!letters};
+          const sources = OBJ_LETTERS.filter(([k]) => o[k].length).map(([k, , label]) => ({label, items: [...new Set(o[k])]}));
+          return {text: letters, sources: sources.length ? sources : null, on: !!letters};
         });
         if (!values.some(v => v.on)) {
           return;
@@ -4245,8 +4293,11 @@ class CompareTab extends React.Component {
         const values = users.map(u => {
           const f = fieldPerms.get(u.Id)?.get(field);
           const text = f?.edit.length ? "Edit" : f?.read.length ? "Read" : "";
-          const title = f ? [f.read.length ? "Read: " + [...new Set(f.read)].join(", ") : "", f.edit.length ? "Edit: " + [...new Set(f.edit)].join(", ") : ""].filter(Boolean).join("\n") : "";
-          return {text, title, on: !!text};
+          const sources = f ? [
+            f.read.length ? {label: "Read", items: [...new Set(f.read)]} : null,
+            f.edit.length ? {label: "Edit", items: [...new Set(f.edit)]} : null
+          ].filter(Boolean) : [];
+          return {text, sources: sources.length ? sources : null, on: !!text};
         });
         rows.push({key: "fld-" + field, group: "Fields", label: field.split(".").slice(1).join("."), sub: field, values});
       });
@@ -4261,7 +4312,7 @@ class CompareTab extends React.Component {
       if (words.length && !words.every(w => (r.label + " " + (r.sub || "") + " " + r.group).toLowerCase().includes(w))) {
         return false;
       }
-      if (diffOnly && r.compare !== false) {
+      if (diffOnly && this.state.users.length > 1 && r.compare !== false) {
         const first = r.values[0]?.text;
         if (r.values.every(v => v.text === first)) {
           return false;
@@ -4290,18 +4341,245 @@ class CompareTab extends React.Component {
     return {bundle, others};
   }
 
+  originalSettingValue(userId, fieldName) {
+    const v = this.state.snapshots?.get(userId)?.user[fieldName];
+    if (v === null || v === undefined) {
+      return "";
+    }
+    if (typeof v === "boolean") {
+      return v ? "true" : "false";
+    }
+    return String(v);
+  }
+
+  setSettingEdit(userId, fieldName, rawValue) {
+    const meta = this.props.org?.fieldsByName.get(fieldName);
+    const normalized = meta?.type === "boolean" && rawValue === "" ? "false" : rawValue;
+    const orig = this.originalSettingValue(userId, fieldName);
+    this.setState(s => {
+      const next = {...s.edits};
+      const userEdits = {...(next[userId] || {})};
+      if (String(normalized) === orig) {
+        delete userEdits[fieldName];
+      } else {
+        userEdits[fieldName] = normalized;
+      }
+      if (Object.keys(userEdits).length) {
+        next[userId] = userEdits;
+      } else {
+        delete next[userId];
+      }
+      return {edits: next};
+    });
+  }
+
+  formatSettingValue(meta, value) {
+    if (value === "" || value === null || value === undefined) {
+      return "(empty)";
+    }
+    if (meta?.type === "boolean") {
+      return value === "true" || value === true ? "Yes" : "No";
+    }
+    if (meta?.type === "picklist") {
+      return meta.picklistValues?.find(p => p.value === value)?.label || value;
+    }
+    return String(value);
+  }
+
+  editEntries() {
+    const {org: ref} = this.props;
+    const {edits, users} = this.state;
+    const byId = new Map(users.map(u => [u.Id, u]));
+    const list = [];
+    for (const [userId, fields] of Object.entries(edits)) {
+      const userName = byId.get(userId)?.Name || userId;
+      for (const [fieldName, newValue] of Object.entries(fields)) {
+        const meta = ref?.fieldsByName.get(fieldName);
+        list.push({
+          userId,
+          userName,
+          fieldName,
+          label: meta?.label || fieldName,
+          oldValue: this.formatSettingValue(meta, this.originalSettingValue(userId, fieldName)),
+          newValue: this.formatSettingValue(meta, newValue)
+        });
+      }
+    }
+    return list;
+  }
+
+  async saveSettingEdits() {
+    const {org: ref, notify} = this.props;
+    const {edits, users} = this.state;
+    const userIds = Object.keys(edits);
+    if (!userIds.length) {
+      return;
+    }
+    const records = userIds.map(id => {
+      const rec = {Id: id};
+      for (const [fieldName, raw] of Object.entries(edits[id])) {
+        const meta = ref.fieldsByName.get(fieldName);
+        const coerced = coerceFieldValue(meta, raw);
+        rec[fieldName] = coerced === "" && meta?.type !== "boolean" ? null : coerced;
+      }
+      return rec;
+    });
+    this.setState({savingEdits: true, reviewingEdits: false});
+    try {
+      const results = await updateRecords("User", records);
+      const byId = new Map(users.map(u => [u.Id, u.Name]));
+      const failedEdits = {};
+      const errors = [];
+      let savedCount = 0;
+      results.forEach((res, i) => {
+        const uid = records[i].Id;
+        if (res.success) {
+          savedCount++;
+        } else {
+          failedEdits[uid] = edits[uid];
+          const msg = (res.errors || []).map(e => e.message).join("; ") || "Update failed";
+          errors.push(`${byId.get(uid) || uid}: ${msg}`);
+        }
+      });
+      this.setState({savingEdits: false, edits: failedEdits, editing: errors.length > 0, error: errors.length ? errors.join(" | ") : null});
+      if (savedCount) {
+        notify(errors.length ? "warning" : "success", errors.length ? `${plural(errors.length, "user")} failed` : "Settings saved", `Updated ${plural(savedCount, "user")}.`);
+        await this.reload();
+        if (errors.length) {
+          this.setState({edits: failedEdits, editing: true, error: errors.join(" | ")});
+        }
+      } else {
+        notify("error", "Save failed", errors[0] || "Couldn't save changes.");
+      }
+    } catch (err) {
+      this.setState({savingEdits: false, error: err.message});
+      notify("error", "Save failed", err.message);
+    }
+  }
+
+  componentWillUnmount() {
+    clearTimeout(this.tipTimer);
+  }
+
+  showSourceTip(e, title, userName, sources) {
+    if (!sources?.length) {
+      return;
+    }
+    clearTimeout(this.tipTimer);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const maxW = 384;
+    const left = Math.max(8, Math.min(rect.left + (rect.width / 2) - (maxW / 2), window.innerWidth - maxW - 8));
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const placeAbove = spaceBelow < 360 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(120, Math.min(480, placeAbove ? spaceAbove : spaceBelow));
+    this.setState({
+      sourceTip: {
+        title,
+        userName,
+        sources,
+        style: placeAbove
+          ? {left: Math.round(left) + "px", bottom: Math.round(window.innerHeight - rect.top + 2) + "px", maxHeight: Math.round(maxHeight) + "px"}
+          : {left: Math.round(left) + "px", top: Math.round(rect.bottom + 2) + "px", maxHeight: Math.round(maxHeight) + "px"}
+      }
+    });
+  }
+
+  hideSourceTip(immediate = false) {
+    clearTimeout(this.tipTimer);
+    if (immediate) {
+      if (this.state.sourceTip) {
+        this.setState({sourceTip: null});
+      }
+      return;
+    }
+    this.tipTimer = setTimeout(() => {
+      if (this.state.sourceTip) {
+        this.setState({sourceTip: null});
+      }
+    }, 150);
+  }
+
+  renderSourceTip() {
+    const tip = this.state.sourceTip;
+    if (!tip) {
+      return null;
+    }
+    return h("div", {
+      className: "uc-popover",
+      role: "tooltip",
+      style: tip.style,
+      onMouseEnter: () => clearTimeout(this.tipTimer),
+      onMouseLeave: () => this.hideSourceTip()
+    },
+      h("div", {className: "uc-popover-title"}, tip.title),
+      h("div", {className: "uc-popover-subtitle"}, tip.userName),
+      tip.sources.map(g => h("div", {key: g.label, className: "uc-popover-group"},
+        h("div", {className: "uc-popover-label"}, g.label),
+        h("ul", {className: "uc-popover-items"},
+          g.items.map(item => h("li", {key: item}, item))
+        )
+      ))
+    );
+  }
+
+  renderSaveEditsModal() {
+    const {sfHost} = this.props;
+    const {reviewingEdits, savingEdits} = this.state;
+    if (!reviewingEdits) {
+      return null;
+    }
+    const entries = this.editEntries();
+    return h(ConfirmModal, {
+      isOpen: true,
+      title: "Review setting changes",
+      modalSize: "medium",
+      onCancel: () => this.setState({reviewingEdits: false}),
+      onConfirm: () => this.saveSettingEdits(),
+      confirmLabel: savingEdits ? "Saving…" : `Save ${plural(entries.length, "change")}`,
+      confirmDisabled: savingEdits || !entries.length
+    },
+    isProductionOrg(sfHost) ? h(Notice, {variant: "warning", title: "This is a production org"}, "Changes take effect immediately.") : null,
+    h("div", {className: "uc-results-scroll"},
+      h("table", {className: "slds-table slds-table_bordered slds-table_cell-buffer"},
+        h("thead", {},
+          h("tr", {},
+            h("th", {scope: "col"}, "User"),
+            h("th", {scope: "col"}, "Field"),
+            h("th", {scope: "col"}, "From"),
+            h("th", {scope: "col"}, "To")
+          )
+        ),
+        h("tbody", {},
+          entries.map(e => h("tr", {key: `${e.userId}-${e.fieldName}`},
+            h("td", {}, e.userName),
+            h("td", {}, e.label),
+            h("td", {className: "slds-text-color_weak"}, e.oldValue || "(empty)"),
+            h("td", {}, e.newValue || "(empty)")
+          ))
+        )
+      )
+    ));
+  }
+
   exportCsv(rows) {
     const users = this.orderedUsers();
-    const csv = toCsv(["Group", "Item", "API name", ...users.map(u => u.Name + " (" + u.Username + ")")],
-      rows.map(r => [r.group, r.label, r.sub || "", ...r.values.map(v => v.text)]));
+    const includeApiName = this.state.view !== "objects";
+    const header = includeApiName
+      ? ["Group", "Item", "API name", ...users.map(u => u.Name + " (" + u.Username + ")")]
+      : ["Group", "Item", ...users.map(u => u.Name + " (" + u.Username + ")")];
+    const csv = toCsv(header,
+      rows.map(r => includeApiName
+        ? [r.group, r.label, r.sub || "", ...r.values.map(v => v.text)]
+        : [r.group, r.label, ...r.values.map(v => v.text)]));
     downloadCsvFile(csv, `user-compare-${this.state.view}.csv`);
   }
 
   renderMatrix() {
     const {view, loading, loadingPerms, effective, loadingFields, fieldObject, fieldPerms, baselineId, snapshots} = this.state;
     const users = this.orderedUsers();
-    if (users.length < 2) {
-      return h(EmptyState, {title: "Add at least two users to compare"}, "Search for users above, or start from Who has access and compare the results.");
+    if (users.length < 1) {
+      return h(EmptyState, {title: "Add a user to inspect or compare"}, "Search for users above, or start from Who has access and compare the results.");
     }
     if (loading || !snapshots) {
       return h(Spinner, {label: "Loading access"});
@@ -4330,25 +4608,39 @@ class CompareTab extends React.Component {
 
     const all = this.buildRows();
     const rows = this.visibleRows(all);
+    const editCount = this.editEntries().length;
+    const isSettings = view === "settings";
+    const {editing, savingEdits} = this.state;
     let lastGroup = null;
     return h("div", {},
       header,
       view === "objects" ? h("p", {className: "uc-help slds-text-color_weak slds-m-bottom_x-small"}, "R read, C create, E edit, D delete, V view all, M modify all. Hover a cell to see what grants it.") : null,
       view === "system" || view === "fields" ? h("p", {className: "uc-help slds-text-color_weak slds-m-bottom_x-small"}, "Hover a cell to see which profile, permission set or group grants it.") : null,
-      h("div", {className: "slds-grid slds-grid_align-spread slds-m-bottom_x-small"},
-        h("span", {className: "slds-text-color_weak"}, `${rows.length} of ${all.length} rows`),
-        h(Button, {label: "CSV", title: "Export CSV", icon: "download", onClick: () => this.exportCsv(rows), disabled: !rows.length})
+      h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-m-bottom_x-small"},
+        h("span", {className: "slds-text-color_weak"}, `${rows.length} of ${all.length} rows${editCount ? ` • ${plural(editCount, "unsaved change")}` : ""}`),
+        h("div", {className: "slds-button-group-row"},
+          isSettings && !editing ? h("div", {className: "slds-button-group-item"},
+            h(Button, {label: "Edit settings", icon: "edit", onClick: () => this.setState({editing: true})})) : null,
+          isSettings && editing ? h("div", {className: "slds-button-group-item"},
+            h(Button, {label: "Cancel", disabled: savingEdits, onClick: () => this.setState({editing: false, edits: {}})})) : null,
+          isSettings && editing ? h("div", {className: "slds-button-group-item"},
+            h(Button, {label: savingEdits ? "Saving…" : `Save${editCount ? ` (${editCount})` : ""}`, variant: "brand", disabled: savingEdits || !editCount, onClick: () => this.setState({reviewingEdits: true})})) : null,
+          h("div", {className: "slds-button-group-item"},
+            h(Button, {label: "CSV", title: "Export CSV", icon: "download", onClick: () => this.exportCsv(rows), disabled: !rows.length}))
+        )
       ),
-      rows.length === 0 ? h(EmptyState, {title: this.state.diffOnly ? "No differences" : "Nothing to show"}, this.state.diffOnly ? "These users match. Turn off Differences only to see everything." : null) :
-        h("div", {className: "uc-matrix-scroll"},
+      rows.length === 0 ? h(EmptyState, {title: users.length > 1 && this.state.diffOnly ? "No differences" : "Nothing to show"}, users.length > 1 && this.state.diffOnly ? "These users match. Turn off Differences only to see everything." : null)
+        : h("div", {className: "uc-matrix-scroll", onScroll: () => this.hideSourceTip(true)},
           h("table", {className: "slds-table slds-table_bordered slds-table_cell-buffer uc-matrix"},
             h("thead", {},
               h("tr", {className: "slds-line-height_reset"},
                 h("th", {scope: "col", className: "uc-matrix-label"}, "Item"),
                 users.map(u => h("th", {key: u.Id, scope: "col", className: "uc-matrix-user" + (u.Id === baselineId ? " uc-baseline" : "")},
                   h("div", {className: "slds-truncate", title: u.Username}, u.Name),
-                  u.Id === baselineId ? h("div", {className: "uc-help slds-text-color_weak"}, "Baseline")
-                    : h("button", {type: "button", className: "slds-button uc-link-button uc-help", onClick: () => this.setState({baselineId: u.Id})}, "Set as baseline")
+                  users.length > 1
+                    ? (u.Id === baselineId ? h("div", {className: "uc-help slds-text-color_weak"}, "Baseline")
+                      : h("button", {type: "button", className: "slds-button uc-link-button uc-help", onClick: () => this.setState({baselineId: u.Id})}, "Set as baseline"))
+                    : null
                 ))
               )
             ),
@@ -4363,11 +4655,27 @@ class CompareTab extends React.Component {
                     h("div", {className: "slds-truncate", title: r.sub || r.label}, r.label),
                     r.sub && r.sub !== r.label ? h("div", {className: "slds-truncate uc-help slds-text-color_weak"}, r.sub) : null
                   ),
-                  r.values.map((v, i) => h("td", {
-                    key: i,
-                    title: v.title || v.text,
-                    className: "uc-matrix-cell" + (i > 0 && v.text !== base && r.compare !== false ? " uc-diff" : "") + (r.mono ? " uc-mono" : "")
-                  }, v.on === true && v.text === "Yes" ? h(Icon, {name: "check", className: "slds-icon slds-icon_x-small slds-icon-text-success"}) : h("span", {className: "slds-truncate"}, v.text)))
+                  r.values.map((v, i) => {
+                    const isEditingCell = isSettings && editing && r.editable;
+                    const dirty = isEditingCell && !!(this.state.edits[v.userId] && v.fieldName in this.state.edits[v.userId]);
+                    const cellValue = dirty ? this.state.edits[v.userId][v.fieldName] : this.originalSettingValue(v.userId, v.fieldName);
+                    const hasSources = !isEditingCell && !!v.sources?.length;
+                    return h("td", {
+                      key: i,
+                      title: hasSources ? undefined : (isEditingCell ? r.label : (isSettings && editing && !r.editable ? "Read-only field" : (v.title || v.text))),
+                      className: "uc-matrix-cell" + (dirty ? " uc-dirty" : (i > 0 && v.text !== base && r.compare !== false ? " uc-diff" : "")) + (r.mono ? " uc-mono" : "") + (hasSources ? " uc-source-cell" : ""),
+                      onMouseEnter: hasSources ? e => this.showSourceTip(e, r.label, users[i]?.Name || "", v.sources) : undefined,
+                      onMouseLeave: hasSources ? () => this.hideSourceTip() : undefined
+                    }, isEditingCell
+                      ? h(FieldInput, {
+                        field: r.field,
+                        value: cellValue,
+                        compact: true,
+                        label: `${r.label} for ${users[i]?.Name || ""}`,
+                        onChange: val => this.setSettingEdit(v.userId, v.fieldName, val)
+                      })
+                      : (v.on === true && v.text === "Yes" ? h(Icon, {name: "check", className: "slds-icon slds-icon_x-small slds-icon-text-success"}) : h("span", {className: "slds-truncate"}, v.text)));
+                  })
                 )];
               })
             )
@@ -4384,7 +4692,7 @@ class CompareTab extends React.Component {
     return h("div", {className: "uc-tab uc-tab_no-footer"},
       h(UserTargets, {
         idPrefix: "uc-compare-users", sfHost, users, title: "Users to compare", max: 10,
-        emptyText: "Choose two or more users",
+        emptyText: "Choose one or more users",
         onAdd: list => this.setState(s => {
           const next = uniqueById([...s.users, ...list]).slice(0, 10);
           return {users: next, baselineId: s.baselineId || next[0]?.Id || null};
@@ -4399,18 +4707,18 @@ class CompareTab extends React.Component {
       h(Card, {
         title: "Comparison",
         actions: baseline && snapshots ? h("div", {className: "slds-button-group-row"},
-          h("div", {className: "slds-button-group-item"},
+          users.length > 1 ? h("div", {className: "slds-button-group-item"},
             h(Button, {
               label: bundleSize(bundle) ? `Copy ${baseline.FirstName || baseline.Name}'s access to others (${bundleSize(bundle)})` : "Others already match the baseline",
               disabled: !bundleSize(bundle),
               title: bundleSize(bundle) ? bundleSummary(bundle) : "",
               onClick: () => openTab("assign", {users: others, bundle})
-            })),
+            })) : null,
           h("div", {className: "slds-button-group-item"},
             h(Button, {label: `Clone ${baseline.FirstName || baseline.Name}`, onClick: () => openTab("clone", {sourceUserId: baseline.Id})}))
         ) : null
       },
-      h("div", {className: "slds-grid slds-wrap slds-grid_vertical-align-end slds-gutters_small slds-m-bottom_small"},
+      h("div", {className: "slds-grid slds-wrap slds-grid_vertical-align-end slds-gutters_small slds-m-bottom_small uc-compare-toolbar"},
         h("div", {className: "slds-col slds-no-flex"},
           h("div", {className: "slds-tabs_scoped"},
             h("ul", {className: "slds-tabs_scoped__nav", role: "tablist"},
@@ -4422,12 +4730,14 @@ class CompareTab extends React.Component {
           )
         ),
         h("div", {className: "slds-col uc-narrow"},
-          h(TextInput, {id: "uc-compare-filter", label: "Filter rows", value: filter, placeholder: "Filter by name", onChange: v => this.setState({filter: v})})),
-        h("div", {className: "slds-col slds-no-flex"},
-          h(Toggle, {id: "uc-compare-diff", label: "Differences only", checked: diffOnly, onChange: v => this.setState({diffOnly: v})}))
+          h(TextInput, {id: "uc-compare-filter", label: "Filter rows", value: filter, placeholder: "Filter by name", searchable: true, onChange: v => this.setState({filter: v})})),
+        users.length > 1 ? h("div", {className: "slds-col slds-no-flex uc-compare-toggle"},
+          h(Toggle, {id: "uc-compare-diff", label: "Differences only", checked: diffOnly, onChange: v => this.setState({diffOnly: v})})) : null
       ),
       this.renderMatrix()
-      )
+      ),
+      this.renderSaveEditsModal(),
+      this.renderSourceTip()
     );
   }
 }
@@ -4521,8 +4831,27 @@ class LookupTab extends React.Component {
   }
 
   exportCsv(rows) {
-    const csv = toCsv(["Name", "Username", "Email", "Profile", "Role", "Active", "Last login", "Has", "Granted by"],
-      rows.map(r => [r.user.Name, r.user.Username, r.user.Email, r.user.Profile?.Name, r.user.UserRole?.Name, r.user.IsActive ? "Yes" : "No", r.user.LastLoginDate || "", r.matched.join("; "), r.sources.join("; ")]));
+    const {searchedFor} = this.state;
+    const isPermission = searchedFor && (searchedFor.type === "systemPermission" || searchedFor.type === "objectPermission");
+    const showHas = searchedFor && searchedFor.items.length > 1;
+    const header = ["Name", "Username", "Email", "Profile", "Role", "Active", "Last login"];
+    if (showHas) {
+      header.push("Has");
+    }
+    if (isPermission) {
+      header.push("Granted by");
+    }
+    const csv = toCsv(header,
+      rows.map(r => {
+        const line = [r.user.Name, r.user.Username, r.user.Email, r.user.Profile?.Name, r.user.UserRole?.Name, r.user.IsActive ? "Yes" : "No", r.user.LastLoginDate || ""];
+        if (showHas) {
+          line.push(r.matched.join("; "));
+        }
+        if (isPermission) {
+          line.push(r.sources.join("; "));
+        }
+        return line;
+      }));
     downloadCsvFile(csv, "who-has-access.csv");
   }
 
@@ -4540,11 +4869,8 @@ class LookupTab extends React.Component {
     const itemsLoading = type === "objectPermission"
       ? !objects
       : !ref || (type === "systemPermission" && !ref.systemPermissionFields);
-    const itemsPlaceholder = type === "objectPermission"
-      ? "Loading objects…"
-      : type === "systemPermission"
-        ? "Loading permissions…"
-        : "Loading…";
+    const lookupKey = CATEGORIES[type] ? type : (type === "profile" || type === "role" ? type + "s" : null);
+    const remoteLookup = lookupKey ? lookupState(ref, lookupKey) : {};
     const typeLabel = LOOKUP_TYPES.find(t => t.key === type)?.label;
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
     const rows = (results || []).filter(r => !words.length || words.every(w => (r.user.Name + " " + r.user.Username + " " + (r.user.Profile?.Name || "")).toLowerCase().includes(w)));
@@ -4568,11 +4894,10 @@ class LookupTab extends React.Component {
             h(Lookup, {
               id: "uc-lookup-items-" + type,
               label: type === "objectPermission" ? "Objects" : typeLabel + (items.length ? ` (${items.length})` : ""),
-              placeholder: itemsLoading ? itemsPlaceholder : "Search and add one or more",
-              disabled: itemsLoading,
+              placeholder: type === "objectPermission" ? "Search objects" : "Search and add one or more",
               options: this.optionsFor(type),
-              ...(CATEGORIES[type] || type === "profile" || type === "role"
-                ? lookupState(ref, CATEGORIES[type] ? type : type + "s") : {}),
+              ...remoteLookup,
+              loading: itemsLoading || !!remoteLookup.loading,
               excludeIds: selectedIds,
               onSelect: o => this.setState(s => ({items: [...s.items, o], results: null}))
             }),
@@ -4612,7 +4937,7 @@ class LookupTab extends React.Component {
         title: `${plural(results.length, "user")} with ${this.description()}`,
         actions: h("div", {className: "slds-button-group-row"},
           h("div", {className: "slds-button-group-item"},
-            h(Button, {label: `Compare (${selectedUsers.length})`, disabled: selectedUsers.length < 2 || selectedUsers.length > 10, title: "Select 2 to 10 users", onClick: () => openTab("compare", {users: selectedUsers})})),
+            h(Button, {label: `Compare (${selectedUsers.length})`, disabled: selectedUsers.length < 1 || selectedUsers.length > 10, title: "Select 1 to 10 users", onClick: () => openTab("compare", {users: selectedUsers})})),
           h("div", {className: "slds-button-group-item"},
             h(Button, {label: "Assign access", disabled: !selectedUsers.length, onClick: () => openTab("assign", {users: selectedUsers})})),
           h("div", {className: "slds-button-group-item"},
@@ -4626,9 +4951,9 @@ class LookupTab extends React.Component {
         )
       },
       results.length ? h("div", {className: "uc-narrow slds-m-bottom_small"},
-        h(TextInput, {id: "uc-lookup-filter", label: "Filter results", value: filter, placeholder: "Name, username or profile", onChange: v => this.setState({filter: v})})) : null,
-      results.length === 0 ? h(EmptyState, {title: "No users found"}, activeOnly ? "Turn off Active users only to include inactive users." : null) :
-        h("div", {className: "uc-results-scroll"},
+        h(TextInput, {id: "uc-lookup-filter", label: "Filter results", value: filter, placeholder: "Name, username or profile", searchable: true, onChange: v => this.setState({filter: v})})) : null,
+      results.length === 0 ? h(EmptyState, {title: "No users found"}, activeOnly ? "Turn off Active users only to include inactive users." : null)
+        : h("div", {className: "uc-results-scroll"},
           h("table", {className: "slds-table slds-table_bordered slds-table_cell-buffer slds-table_fixed-layout"},
             h("thead", {},
               h("tr", {className: "slds-line-height_reset"},
@@ -4768,7 +5093,7 @@ class App extends React.Component {
         ...this.userInfoModel.getProps()
       }),
       toast ? h(Toast, {variant: toast.variant, title: toast.title, message: toast.message, onClose: () => this.setState({toast: null})}) : null,
-      h("div", {className: "slds-m-top_xx-large uc-page"},
+      h("div", {className: "slds-m-top_xx-large uc-page" + (writesData ? "" : " uc-page_no-footer")},
         h("div", {className: "slds-tabs_default uc-tabs"},
           h("ul", {className: "slds-tabs_default__nav", role: "tablist"},
             TABS.map(t => h("li", {key: t.key, className: "slds-tabs_default__item" + (tab === t.key ? " slds-is-active" : ""), title: t.title, role: "presentation"},

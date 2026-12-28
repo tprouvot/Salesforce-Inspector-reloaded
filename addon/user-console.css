@@ -437,6 +437,7 @@
 }
 
 .uc-collapsed .slds-card__header {
+  margin-bottom: 0;
   padding-bottom: var(--slds-g-spacing-3, 0.75rem);
 }
 

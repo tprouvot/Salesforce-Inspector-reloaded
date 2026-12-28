@@ -2161,7 +2161,7 @@ class App extends React.Component {
               ),
               h("p", {className: "slds-m-bottom_x-small"}, "Press Ctrl+Space to insert all field name autosuggestions or to load suggestions for field values."),
               h("p", {className: "slds-m-bottom_x-small"}, "Press Ctrl+Enter or F5 to execute the export."),
-              h("p", {}, "Those shortcuts can be customized in chrome://extensions/shortcuts"),
+              h("p", {className: "slds-m-bottom_x-small"}, "Those shortcuts can be customized in chrome://extensions/shortcuts"),
               h("p", {className: "slds-m-bottom_x-small"}, "In the query search bar, type ? to list queried objects (e.g. ?Account type to search Account queries for \"type\")."),
               h("p", {className: "slds-m-bottom_x-small"}, "Supports the full SOQL language. The columns in the CSV output depend on the returned data. Using subqueries may cause the output to grow rapidly. Bulk API is not supported. Large data volumes may freeze or crash your browser.")
             ),

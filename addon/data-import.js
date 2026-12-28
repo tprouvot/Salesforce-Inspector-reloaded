@@ -1861,7 +1861,7 @@ export class App extends React.Component {
         h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-m-bottom_x-small"},
           h("div", {className: "slds-grid slds-grid_vertical-align-center"},
             h("span", {className: "slds-text-title"}, "Bulk API 2.0 import"),
-            h("span", {className: "slds-text-body_small slds-text-color_weak slds-m-horizontal_xx-small"}, "\u00b7"),
+            h("span", {className: "slds-text-body_small slds-text-color_weak slds-m-horizontal_xx-small"}, "\u2022"),
             h("span", {className: "slds-text-body_small slds-text-color_weak"}, "No active job")
           ),
           h("button", {type: "button", className: "slds-button slds-button_neutral", onClick: this.onToggleBulkPanel}, "Close")

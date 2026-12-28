@@ -112,6 +112,7 @@ class Model {
     }
 
     this.queryTabs = [];
+    this.lastClosedTab = null;
     this.activeTabIndex = 0;
     this.loadQueryTabs(queryFromUrl);
   }
@@ -1102,16 +1103,34 @@ class Model {
     this.saveQueryTabs();
   }
 
+  reopenLastClosedTab() {
+    const tab = this.lastClosedTab;
+    if (!tab) {
+      return;
+    }
+    this.lastClosedTab = null;
+    const previousTab = this.queryTabs[this.activeTabIndex];
+    this.queryTabs.push(tab);
+    this.setActiveTab(this.queryTabs.length - 1, previousTab);
+    this.saveQueryTabs();
+    this.didUpdate();
+  }
+
   removeQueryTab(index) {
     if (this.queryTabs.length > 1) {
       const previousTab = this.queryTabs[this.activeTabIndex];
-      this.queryTabs.splice(index, 1);
+      const [removed] = this.queryTabs.splice(index, 1);
+      this.lastClosedTab = removed && (removed.query?.trim() || removed.isManuallyRenamed) ? {...removed} : null;
       if (this.activeTabIndex >= index) {
         this.activeTabIndex = Math.max(0, this.activeTabIndex - 1);
       }
       this.setActiveTab(this.activeTabIndex, previousTab);
       this.saveQueryTabs();
       this.didUpdate();
+    } else {
+      const tab = this.queryTabs[0];
+      this.removeAllQueryTabs();
+      this.lastClosedTab = tab && (tab.query?.trim() || tab.isManuallyRenamed) ? {...tab} : null;
     }
   }
 
@@ -1119,6 +1138,7 @@ class Model {
     if (this.queryTabs.length > 1) {
       const previousTab = this.queryTabs[this.activeTabIndex];
       const tabToKeep = this.queryTabs[index];
+      this.lastClosedTab = null;
       this.queryTabs = [tabToKeep];
       this.activeTabIndex = 0;
       this.setActiveTab(this.activeTabIndex, previousTab);
@@ -1131,6 +1151,7 @@ class Model {
     if (this.queryTabs.length > index + 1) {
       const previousTab = this.queryTabs[this.activeTabIndex];
       this.queryTabs.splice(index + 1);
+      this.lastClosedTab = null;
       if (this.activeTabIndex > index) {
         this.activeTabIndex = index;
       }
@@ -1142,6 +1163,7 @@ class Model {
 
   removeAllQueryTabs() {
     const previousTab = this.queryTabs[this.activeTabIndex];
+    this.lastClosedTab = null;
     this.queryTabs = [];
     this.addQueryTab(previousTab);
   }
@@ -2251,33 +2273,41 @@ class App extends React.Component {
           onClick: this.onCloseContextMenu,
           onContextMenu: this.onOverlayContextMenu
         }),
-        this.state.contextMenu && h("div", {
-          className: "slds-dropdown slds-dropdown_left slds-dropdown_small",
-          style: {position: "fixed", top: this.state.contextMenu.y, left: this.state.contextMenu.x, zIndex: 3000}
-        },
-        h("ul", {className: "slds-dropdown__list", role: "menu"},
-          h("li", {className: "slds-dropdown__item", role: "presentation"},
-            h("a", {href: "#", role: "menuitem", tabIndex: "-1", onClick: (e) => { e.preventDefault(); this.onRemoveTab(e, this.state.contextMenu.index); this.onCloseContextMenu(); }},
-              h("span", {className: "slds-truncate", title: "Close"}, "Close")
+        this.state.contextMenu && (() => {
+          const {index, x, y} = this.state.contextMenu;
+          const disableOthers = model.queryTabs.length <= 1;
+          const disableRight = index >= model.queryTabs.length - 1;
+          const canReopen = Boolean(model.lastClosedTab);
+          const menuItem = (label, onClick, disabled = false, extraClass = "") => h("li", {className: "slds-dropdown__item" + (extraClass ? " " + extraClass : ""), role: "presentation"},
+            h("a", {
+              href: "#",
+              role: "menuitem",
+              tabIndex: "-1",
+              "aria-disabled": disabled ? "true" : undefined,
+              className: disabled ? "sfir-menu-item_disabled" : undefined,
+              onClick: (e) => {
+                e.preventDefault();
+                if (!disabled) {
+                  onClick(e);
+                }
+              }
+            },
+            h("span", {className: "slds-truncate", title: label}, label)
             )
-          ),
-          h("li", {className: "slds-dropdown__item", role: "presentation"},
-            h("a", {href: "#", role: "menuitem", tabIndex: "-1", onClick: (e) => { e.preventDefault(); this.onRemoveOtherTabs(); }},
-              h("span", {className: "slds-truncate", title: "Close Others"}, "Close Others")
-            )
-          ),
-          h("li", {className: "slds-dropdown__item", role: "presentation"},
-            h("a", {href: "#", role: "menuitem", tabIndex: "-1", onClick: (e) => { e.preventDefault(); this.onRemoveRightTabs(); }},
-              h("span", {className: "slds-truncate", title: "Close to the Right"}, "Close to the Right")
-            )
-          ),
-          h("li", {className: "slds-dropdown__item", role: "presentation"},
-            h("a", {href: "#", role: "menuitem", tabIndex: "-1", onClick: (e) => { e.preventDefault(); this.onRemoveAllTabs(); }},
-              h("span", {className: "slds-truncate", title: "Close All"}, "Close All")
-            )
+          );
+          return h("div", {
+            className: "slds-dropdown slds-dropdown_left slds-dropdown_xx-small sfir-tab-context-menu",
+            style: {position: "fixed", top: y, left: x, zIndex: 3000}
+          },
+          h("ul", {className: "slds-dropdown__list", role: "menu"},
+            menuItem("Close", (e) => { this.onRemoveTab(e, index); this.onCloseContextMenu(); }),
+            menuItem("Close others", () => this.onRemoveOtherTabs(), disableOthers),
+            menuItem("Close tabs to the right", () => this.onRemoveRightTabs(), disableRight),
+            menuItem("Close all", () => this.onRemoveAllTabs()),
+            canReopen && menuItem("Reopen last closed tab", () => { model.reopenLastClosedTab(); this.onCloseContextMenu(); }, false, "sfir-menu-divider")
           )
-        )
-        )
+          );
+        })()
       )
     );
   }

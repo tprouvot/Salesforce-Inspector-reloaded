@@ -442,8 +442,8 @@ a.download-salesforce {
 
 .sfir-query-combobox-dropdown .slds-listbox__item + .slds-listbox__item > .sfir-combobox-option {
   border-top: var(--slds-g-sizing-border-1) solid light-dark(
-    var(--slds-g-color-neutral-base-95),
-    var(--slds-g-color-neutral-base-15)
+    var(--slds-g-color-neutral-base-90),
+    var(--slds-g-color-neutral-base-20)
   );
 }
 
@@ -521,4 +521,25 @@ a.download-salesforce {
 .sfir-combobox-option:hover .sfir-combobox-delete,
 .sfir-combobox-option.slds-has-focus .sfir-combobox-delete {
   opacity: 1;
+}
+
+.sfir-tab-context-menu .slds-dropdown__item > a,
+.sfir-tab-context-menu .slds-dropdown__item > a > span {
+  color: var(--slds-g-color-on-surface-2);
+}
+
+.sfir-tab-context-menu .slds-dropdown__item > a.sfir-menu-item_disabled,
+.sfir-tab-context-menu .slds-dropdown__item > a.sfir-menu-item_disabled > span {
+  color: var(--slds-g-color-neutral-base-70);
+  cursor: default;
+  background: none;
+}
+
+.sfir-tab-context-menu .sfir-menu-divider {
+  margin-top: var(--slds-g-spacing-1, 0.25rem);
+  padding-top: var(--slds-g-spacing-1, 0.25rem);
+  border-top: var(--slds-g-sizing-border-1) solid light-dark(
+    var(--slds-g-color-neutral-base-90),
+    var(--slds-g-color-neutral-base-20)
+  );
 }

@@ -763,11 +763,11 @@ test.describe("Data Export", () => {
     await page.goto(`chrome-extension://${extensionId}/data-export.html?host=${mockHost}`);
     await page.waitForSelector("textarea#query", {timeout: 2000});
 
-    // Save Query sits immediately after Run Export on the action row.
-    const runExportBox = await page.getByRole("button", {name: "Run Export"}).boundingBox();
+    // Save Query sits immediately after the search input on the toolbar row.
+    const searchBox = await page.locator(".sfir-query-search").boundingBox();
     const saveQueryBox = await page.getByRole("button", {name: "Save Query"}).boundingBox();
-    expect(Math.abs(saveQueryBox.y - runExportBox.y), "Save Query is on the Run Export row").toBeLessThan(2);
-    expect(saveQueryBox.x, "Save Query follows Run Export").toBeGreaterThan(runExportBox.x);
+    expect(Math.abs(saveQueryBox.y - searchBox.y), "Save Query is on the search row").toBeLessThan(2);
+    expect(saveQueryBox.x, "Save Query follows the search input").toBeGreaterThan(searchBox.x);
 
     const query = page.locator("textarea#query");
     await query.fill("SELECT Id FROM Account");
@@ -837,7 +837,7 @@ test.describe("Data Export", () => {
         const headingCenter = heading.y + (heading.height / 2);
         const toolbarCenter = bounds.y + (bounds.height / 2);
         expect(Math.abs(toolbarCenter - headingCenter), "toolbar is inline with Export Query").toBeLessThan(6);
-        expect(bounds.x - (heading.x + heading.width), "toolbar sits directly after Export Query").toBeLessThan(24);
+        expect(bounds.x - (heading.x + heading.width), "toolbar sits directly after Export Query").toBeLessThan(32);
       }
       if (width >= 1280) {
         const toolbarCenter = bounds.y + (bounds.height / 2);

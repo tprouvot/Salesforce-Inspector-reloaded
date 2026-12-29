@@ -591,7 +591,8 @@ class App extends React.Component {
               h(QueryToolbar, {
                 storageKey: "queryToolbarSourceRestExplorer",
                 sources: this.querySources()
-              })
+              }),
+              h("button", {type: "button", className: "slds-button slds-button_neutral slds-m-left_x-small", disabled: isEndpointEmpty, onClick: this.saveFlow.open, title: "Add query to saved history"}, "Save Query")
             ),
             h("div", {className: "slds-card__body slds-card__body_inner"},
               h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
@@ -617,9 +618,6 @@ class App extends React.Component {
                   h("div", {className: "slds-grid slds-grid_vertical-align-center slds-grid_align-end slds-gutters_xx-small"},
                     h("div", {className: "slds-col"},
                       h("button", {className: "slds-button slds-button_neutral slds-button_small", onClick: this.onToggleHeadersEditor, title: model.showHeadersEditor ? "Hide Headers" : "Show Headers"}, "Headers")
-                    ),
-                    h("div", {className: "slds-col"},
-                      h("button", {type: "button", className: "slds-button slds-button_neutral slds-button_small", disabled: isEndpointEmpty, onClick: this.saveFlow.open, title: "Add query to saved history"}, "Save Query")
                     ),
                     h("div", {className: "slds-col"},
                       h("button", {tabIndex: 1, disabled: !model.canSendRequest, onClick: this.onSend, title: "Ctrl+Enter / F5", className: "slds-button slds-button_brand slds-button_small"}, "Send")

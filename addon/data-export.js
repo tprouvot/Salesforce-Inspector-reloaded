@@ -112,6 +112,7 @@ class Model {
     }
 
     this.queryTabs = [];
+    this.lastClosedTab = null;
     this.activeTabIndex = 0;
     this.loadQueryTabs(queryFromUrl);
   }
@@ -198,6 +199,8 @@ class Model {
       this.queryName = "";
       this.queryInput.value = this.selectedHistoryEntry.query;
       this.queryTooling = this.selectedHistoryEntry.useToolingApi;
+      this.updateCurrentTabQuery(this.queryInput.value);
+      this.updateCurrentTabProperty("queryTooling", this.queryTooling);
       this.hideAutocomplete();
       this.queryAutocompleteHandler();
       this.selectedHistoryEntry = null;
@@ -206,6 +209,7 @@ class Model {
   selectQueryTemplate() {
     this.queryName = "";
     this.queryInput.value = this.selectedQueryTemplate.trimStart();
+    this.updateCurrentTabQuery(this.queryInput.value);
     this.hideAutocomplete();
     this.queryAutocompleteHandler();
     this.queryInput.focus();
@@ -257,6 +261,8 @@ class Model {
       this.queryName = label ?? "";
       this.queryInput.value = query;
       this.queryTooling = this.selectedSavedEntry.useToolingApi;
+      this.updateCurrentTabQuery(this.queryInput.value);
+      this.updateCurrentTabProperty("queryTooling", this.queryTooling);
       this.hideAutocomplete();
       this.queryAutocompleteHandler();
       this.selectedSavedEntry = null;
@@ -485,7 +491,7 @@ class Model {
         sobjectName = fromKeywordMatch[1];
         isAfterFrom = false;
       } else {
-        let title = findKeywordMatch || graphKeywordMatch ? "" : "\"from\" keyword not found";
+        let title = !query.trim() || findKeywordMatch || graphKeywordMatch ? "" : "\"from\" keyword not found";
         vm.autocompleteResults = {
           sobjectName: "",
           title,
@@ -1060,7 +1066,16 @@ class Model {
         this.activeTabIndex = this.queryTabs.length - 1;
         this.saveQueryTabs();
       } else {
-        this.activeTabIndex = 0;
+        const storedIndex = parseInt(localStorage.getItem(`${this.sfHost}_activeQueryTab`), 10);
+        this.activeTabIndex = Number.isInteger(storedIndex) && storedIndex >= 0 && storedIndex < this.queryTabs.length
+          ? storedIndex
+          : 0;
+        const activeTab = this.queryTabs[this.activeTabIndex];
+        if (activeTab) {
+          this.initialQuery = activeTab.query || "";
+          this.queryTooling = activeTab.queryTooling || false;
+          this.queryAll = activeTab.queryAll || false;
+        }
       }
     } else {
       this.queryTabs = [{name: `${Model.QUERY_TAB_PREFIX} 1`, query: this.initialQuery, queryTooling: this.queryTooling, queryAll: this.queryAll, results: null, isManuallyRenamed: false}];
@@ -1078,6 +1093,7 @@ class Model {
       isManuallyRenamed: tab.isManuallyRenamed || false
     }));
     localStorage.setItem(`${this.sfHost}_queryTabs`, JSON.stringify(tabsToSave));
+    localStorage.setItem(`${this.sfHost}_activeQueryTab`, String(this.activeTabIndex));
   }
 
   addQueryTab(previousTab = this.queryTabs[this.activeTabIndex]) {
@@ -1087,16 +1103,34 @@ class Model {
     this.saveQueryTabs();
   }
 
+  reopenLastClosedTab() {
+    const tab = this.lastClosedTab;
+    if (!tab) {
+      return;
+    }
+    this.lastClosedTab = null;
+    const previousTab = this.queryTabs[this.activeTabIndex];
+    this.queryTabs.push(tab);
+    this.setActiveTab(this.queryTabs.length - 1, previousTab);
+    this.saveQueryTabs();
+    this.didUpdate();
+  }
+
   removeQueryTab(index) {
     if (this.queryTabs.length > 1) {
       const previousTab = this.queryTabs[this.activeTabIndex];
-      this.queryTabs.splice(index, 1);
+      const [removed] = this.queryTabs.splice(index, 1);
+      this.lastClosedTab = removed && (removed.query?.trim() || removed.isManuallyRenamed) ? {...removed} : null;
       if (this.activeTabIndex >= index) {
         this.activeTabIndex = Math.max(0, this.activeTabIndex - 1);
       }
       this.setActiveTab(this.activeTabIndex, previousTab);
       this.saveQueryTabs();
       this.didUpdate();
+    } else {
+      const tab = this.queryTabs[0];
+      this.removeAllQueryTabs();
+      this.lastClosedTab = tab && (tab.query?.trim() || tab.isManuallyRenamed) ? {...tab} : null;
     }
   }
 
@@ -1104,6 +1138,7 @@ class Model {
     if (this.queryTabs.length > 1) {
       const previousTab = this.queryTabs[this.activeTabIndex];
       const tabToKeep = this.queryTabs[index];
+      this.lastClosedTab = null;
       this.queryTabs = [tabToKeep];
       this.activeTabIndex = 0;
       this.setActiveTab(this.activeTabIndex, previousTab);
@@ -1116,6 +1151,7 @@ class Model {
     if (this.queryTabs.length > index + 1) {
       const previousTab = this.queryTabs[this.activeTabIndex];
       this.queryTabs.splice(index + 1);
+      this.lastClosedTab = null;
       if (this.activeTabIndex > index) {
         this.activeTabIndex = index;
       }
@@ -1127,12 +1163,14 @@ class Model {
 
   removeAllQueryTabs() {
     const previousTab = this.queryTabs[this.activeTabIndex];
+    this.lastClosedTab = null;
     this.queryTabs = [];
     this.addQueryTab(previousTab);
   }
 
   setActiveTab(index, previousTab = this.queryTabs[this.activeTabIndex]) {
     this.activeTabIndex = index;
+    localStorage.setItem(`${this.sfHost}_activeQueryTab`, String(this.activeTabIndex));
     if (this.queryTabs[index] !== previousTab) {
       this.queryName = "";
       this.hideAutocomplete();
@@ -1420,6 +1458,9 @@ class App extends React.Component {
     this.onQueryInput = this.onQueryInput.bind(this);
     this.updateQueryHighlight = this.updateQueryHighlight.bind(this);
     this.highlightGuard = createChangeGuard();
+    this.queryTabsCont = null;
+    this.onQueryTabsWheel = this.onQueryTabsWheel.bind(this);
+    this.setQueryTabsRef = this.setQueryTabsRef.bind(this);
     this.onTabNameEdit = this.onTabNameEdit.bind(this);
     this.onTabNameSubmit = this.onTabNameSubmit.bind(this);
     this.onTabDragStart = this.onTabDragStart.bind(this);
@@ -1765,6 +1806,31 @@ class App extends React.Component {
 
   componentWillUnmount() {
     document.removeEventListener("mousedown", this.handleDocumentMouseDown);
+    if (this.queryTabsCont) {
+      this.queryTabsCont.removeEventListener("wheel", this.onQueryTabsWheel);
+      this.queryTabsCont = null;
+    }
+  }
+
+  onQueryTabsWheel(event) {
+    const el = this.queryTabsCont;
+    if (el && el.scrollWidth > el.clientWidth && event.deltaY !== 0) {
+      event.preventDefault();
+      el.scrollLeft += event.deltaY;
+    }
+  }
+
+  setQueryTabsRef(el) {
+    if (this.queryTabsCont === el) {
+      return;
+    }
+    if (this.queryTabsCont) {
+      this.queryTabsCont.removeEventListener("wheel", this.onQueryTabsWheel);
+    }
+    this.queryTabsCont = el;
+    if (el) {
+      el.addEventListener("wheel", this.onQueryTabsWheel, {passive: false});
+    }
   }
 
   componentDidMount() {
@@ -1928,11 +1994,12 @@ class App extends React.Component {
             h("div", {},
             ),
             h("div", {className: "query-controls"},
-              h("h3", {className: "slds-text-heading_small slds-m-bottom_none slds-m-left_xxx-small"}, "Export Query"),
-              h("div", {className: "query-history-controls"},
-                this.renderQuerySection()
+              h("h3", {className: "slds-text-heading_small slds-m-bottom_none slds-m-left_xxx-small slds-m-right_small"}, "Export Query"),
+              h("div", {className: "query-history-controls slds-grid slds-grid_vertical-align-center"},
+                this.renderQuerySection(),
+                h("button", {type: "button", disabled: isQueryEmpty, onClick: this.saveFlow.open, title: "Add query to saved history", className: "slds-button slds-button_neutral slds-m-left_x-small"}, "Save Query")
               ),
-              h("div", {className: "slds-grid slds-grid_vertical-align-center slds-col_bump-left"},
+              h("div", {className: "slds-grid slds-grid_vertical-align-center slds-col_bump-left slds-m-right_x-small"},
                 h("label", {className: "slds-checkbox_toggle slds-grid sfir-inline-toggle slds-m-right_small"},
                   h("span", {className: "slds-form-element__label slds-m-bottom_none"}, "Deleted/Archived Records"),
                   h("input", {
@@ -1971,6 +2038,7 @@ class App extends React.Component {
             ),
             h("div", {
               className: "query-tabs",
+              ref: this.setQueryTabsRef,
               onDragLeave: this.onTabDragLeave
             },
             model.queryTabs.map((tab, index) =>
@@ -1978,6 +2046,12 @@ class App extends React.Component {
                 key: index,
                 className: `query-tab ${index === model.activeTabIndex ? "active" : ""} ${this.state.draggedTabIndex === index ? "dragging" : ""} ${this.state.dropTargetIndex === index ? "drop-target" : ""}`,
                 onClick: e => this.onTabClick(e, index),
+                onMouseDown: e => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    this.onRemoveTab(e, index);
+                  }
+                },
                 draggable: true,
                 onDragStart: e => this.onTabDragStart(e, index),
                 onDragOver: e => this.onTabDragOver(e, index),
@@ -2048,20 +2122,17 @@ class App extends React.Component {
                     h("button", {tabIndex: 1, disabled: model.isWorking, onClick: this.onExport, title: "Ctrl+Enter / F5", className: "slds-button slds-button_brand"}, "Run Export")
                   ),
                   h("li", {className: "slds-button-group-item"},
-                    h("button", {tabIndex: 2, type: "button", disabled: isQueryEmpty, onClick: this.saveFlow.open, title: "Add query to saved history", className: "slds-button slds-button_neutral"}, "Save Query")
+                    isOptionEnabled("export-query", this.state.hideButtonsOption) ? h("button", {tabIndex: 2, onClick: this.onCopyQuery, title: "Copy query url", className: "slds-button slds-button_neutral copy-id"}, "Export Query") : null
                   ),
                   h("li", {className: "slds-button-group-item"},
-                    isOptionEnabled("export-query", this.state.hideButtonsOption) ? h("button", {tabIndex: 3, onClick: this.onCopyQuery, title: "Copy query url", className: "slds-button slds-button_neutral copy-id"}, "Export Query") : null
+                    h("button", {tabIndex: 3, onClick: this.onQueryPlan, title: "Run Query Plan", className: "slds-button slds-button_neutral"}, "Query Plan")
                   ),
                   h("li", {className: "slds-button-group-item"},
-                    h("button", {tabIndex: 4, onClick: this.onQueryPlan, title: "Run Query Plan", className: "slds-button slds-button_neutral"}, "Query Plan")
-                  ),
-                  h("li", {className: "slds-button-group-item"},
-                    h("a", {tabIndex: 5, className: "slds-button slds-button_neutral", hidden: !model.autocompleteResults.sobjectName, href: model.showDescribeUrl(), target: "_blank", title: "Show field info for the " + model.autocompleteResults.sobjectName + " object"}, model.autocompleteResults.sobjectName + " Field Info")
+                    h("a", {tabIndex: 4, className: "slds-button slds-button_neutral", hidden: !model.autocompleteResults.sobjectName, href: model.showDescribeUrl(), target: "_blank", title: "Show field info for the " + model.autocompleteResults.sobjectName + " object"}, model.autocompleteResults.sobjectName + " Field Info")
                   ),
                   h("li", {className: "slds-button-group-item"},
                     h("div", {className: "slds-dropdown-trigger"},
-                      h("button", {tabIndex: 6, href: "#", className: showSuggestions && model.expandAutocomplete ? "slds-button slds-button_icon slds-button_icon-more toggle contract" : "slds-button slds-button_icon slds-button_icon-more toggle expand", onClick: this.onToggleExpand, title: "Show all suggestions or only the first line"},
+                      h("button", {tabIndex: 5, href: "#", className: showSuggestions && model.expandAutocomplete ? "slds-button slds-button_icon slds-button_icon-more toggle contract" : "slds-button slds-button_icon slds-button_icon-more toggle expand", onClick: this.onToggleExpand, title: "Show all suggestions or only the first line"},
                         h("div", {className: "button-icon"}),
                         h("div", {className: "button-toggle-icon"})
                       )
@@ -2090,7 +2161,8 @@ class App extends React.Component {
               ),
               h("p", {className: "slds-m-bottom_x-small"}, "Press Ctrl+Space to insert all field name autosuggestions or to load suggestions for field values."),
               h("p", {className: "slds-m-bottom_x-small"}, "Press Ctrl+Enter or F5 to execute the export."),
-              h("p", {}, "Those shortcuts can be customized in chrome://extensions/shortcuts"),
+              h("p", {className: "slds-m-bottom_x-small"}, "Those shortcuts can be customized in chrome://extensions/shortcuts"),
+              h("p", {className: "slds-m-bottom_x-small"}, "In the query search bar, type ? to list queried objects (e.g. ?Account type to search Account queries for \"type\")."),
               h("p", {className: "slds-m-bottom_x-small"}, "Supports the full SOQL language. The columns in the CSV output depend on the returned data. Using subqueries may cause the output to grow rapidly. Bulk API is not supported. Large data volumes may freeze or crash your browser.")
             ),
             h("div", {hidden: !model.showAI},
@@ -2201,33 +2273,41 @@ class App extends React.Component {
           onClick: this.onCloseContextMenu,
           onContextMenu: this.onOverlayContextMenu
         }),
-        this.state.contextMenu && h("div", {
-          className: "slds-dropdown slds-dropdown_left slds-dropdown_small",
-          style: {position: "fixed", top: this.state.contextMenu.y, left: this.state.contextMenu.x, zIndex: 3000}
-        },
-        h("ul", {className: "slds-dropdown__list", role: "menu"},
-          h("li", {className: "slds-dropdown__item", role: "presentation"},
-            h("a", {href: "#", role: "menuitem", tabIndex: "-1", onClick: (e) => { e.preventDefault(); this.onRemoveTab(e, this.state.contextMenu.index); this.onCloseContextMenu(); }},
-              h("span", {className: "slds-truncate", title: "Close"}, "Close")
+        this.state.contextMenu && (() => {
+          const {index, x, y} = this.state.contextMenu;
+          const disableOthers = model.queryTabs.length <= 1;
+          const disableRight = index >= model.queryTabs.length - 1;
+          const canReopen = Boolean(model.lastClosedTab);
+          const menuItem = (label, onClick, disabled = false, extraClass = "") => h("li", {className: "slds-dropdown__item" + (extraClass ? " " + extraClass : ""), role: "presentation"},
+            h("a", {
+              href: "#",
+              role: "menuitem",
+              tabIndex: "-1",
+              "aria-disabled": disabled ? "true" : undefined,
+              className: disabled ? "sfir-menu-item_disabled" : undefined,
+              onClick: (e) => {
+                e.preventDefault();
+                if (!disabled) {
+                  onClick(e);
+                }
+              }
+            },
+            h("span", {className: "slds-truncate", title: label}, label)
             )
-          ),
-          h("li", {className: "slds-dropdown__item", role: "presentation"},
-            h("a", {href: "#", role: "menuitem", tabIndex: "-1", onClick: (e) => { e.preventDefault(); this.onRemoveOtherTabs(); }},
-              h("span", {className: "slds-truncate", title: "Close Others"}, "Close Others")
-            )
-          ),
-          h("li", {className: "slds-dropdown__item", role: "presentation"},
-            h("a", {href: "#", role: "menuitem", tabIndex: "-1", onClick: (e) => { e.preventDefault(); this.onRemoveRightTabs(); }},
-              h("span", {className: "slds-truncate", title: "Close to the Right"}, "Close to the Right")
-            )
-          ),
-          h("li", {className: "slds-dropdown__item", role: "presentation"},
-            h("a", {href: "#", role: "menuitem", tabIndex: "-1", onClick: (e) => { e.preventDefault(); this.onRemoveAllTabs(); }},
-              h("span", {className: "slds-truncate", title: "Close All"}, "Close All")
-            )
+          );
+          return h("div", {
+            className: "slds-dropdown slds-dropdown_left slds-dropdown_xx-small sfir-tab-context-menu",
+            style: {position: "fixed", top: y, left: x, zIndex: 3000}
+          },
+          h("ul", {className: "slds-dropdown__list", role: "menu"},
+            menuItem("Close", (e) => { this.onRemoveTab(e, index); this.onCloseContextMenu(); }),
+            menuItem("Close others", () => this.onRemoveOtherTabs(), disableOthers),
+            menuItem("Close tabs to the right", () => this.onRemoveRightTabs(), disableRight),
+            menuItem("Close all", () => this.onRemoveAllTabs()),
+            canReopen && menuItem("Reopen last closed tab", () => { model.reopenLastClosedTab(); this.onCloseContextMenu(); }, false, "sfir-menu-divider")
           )
-        )
-        )
+          );
+        })()
       )
     );
   }

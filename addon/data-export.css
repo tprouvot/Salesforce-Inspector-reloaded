@@ -49,7 +49,7 @@ textarea[hidden] {
 }
 
 #query {
-  height: 5em;
+  height: 5.417em;
   min-height: 2.5em;
 }
 
@@ -85,6 +85,13 @@ textarea[hidden] {
   background: transparent;
   color: transparent;
   caret-color: #16325c;
+  border-radius: 0 8px 8px 8px;
+}
+
+.query-editor #query:focus {
+  outline: none;
+  border-color: var(--slds-g-color-brand-base-60, #3a96f5);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--slds-g-color-brand-base-50, #0176d3) 28%, transparent);
 }
 
 .query-editor #query.query-plain {
@@ -422,7 +429,9 @@ button.toggle {
 button.toggle .button-toggle-icon,
 button.toggle .button-icon {
   -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
   -webkit-mask-size: 1rem;
+  mask-size: 1rem;
   background-color: #706e6b;
   display: inline-block;
   width: 16px;
@@ -435,14 +444,17 @@ button.toggle .button-icon {
 
 button.expand .button-toggle-icon {
   -webkit-mask-image: url(images/down.svg);
+  mask-image: url(images/down.svg);
 }
 
 button.contract .button-toggle-icon {
   -webkit-mask-image: url(images/up.svg);
+  mask-image: url(images/up.svg);
 }
 
 button.toggle .button-icon {
   -webkit-mask-image: url(images/light_bulb.svg);
+  mask-image: url(images/light_bulb.svg);
 }
 
 ul > li > a > span {
@@ -451,7 +463,9 @@ ul > li > a > span {
 
 svg.button-icon {
   -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
   -webkit-mask-size: 1rem;
+  mask-size: 1rem;
   display: inline-block;
   width: 16px;
   height: 16px;
@@ -462,7 +476,7 @@ svg.button-icon {
 .autocomplete-header {
   display: flex;
   align-items: flex-end;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 .autocomplete-header span {
@@ -488,7 +502,9 @@ svg.button-icon {
   display: inline-block;
   margin: 0px 2px -1px 1px;
   -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
   -webkit-mask-size: 0.95rem;
+  mask-size: 0.95rem;
   background-color: #706e6b;
   width: 16px;
   height: 16px;
@@ -507,111 +523,137 @@ svg.button-icon {
 
 .relationshipName .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/relate.svg);
+  mask-image: url(images/relate.svg);
   background-color: #0070d2;
 }
 
 .object .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/sobject.svg);
+  mask-image: url(images/sobject.svg);
   background-color: #04844b;
 }
 
 .variable .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/variable.svg);
+  mask-image: url(images/variable.svg);
 }
 
 .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/quotation_marks.svg);
+  mask-image: url(images/quotation_marks.svg);
 }
 
 .null .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/steps.svg);
+  mask-image: url(images/steps.svg);
 }
 
 .fieldName .sfir-autocomplete-icon {
   /* default icon */
   -webkit-mask-image: url(images/question_mark.svg);
+  mask-image: url(images/question_mark.svg);
 }
 
 .fieldName.reference .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/record_lookup.svg);
+  mask-image: url(images/record_lookup.svg);
 }
 
 .fieldName.string .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/string.svg);
+  mask-image: url(images/string.svg);
 }
 
 .fieldName.id .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/anchor.svg);
+  mask-image: url(images/anchor.svg);
 }
 
 .fieldName.picklist .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/picklist.svg);
+  mask-image: url(images/picklist.svg);
 }
 
 .fieldName.multipicklist .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/multi-picklist.svg);
+  mask-image: url(images/multi-picklist.svg);
 }
 
 .fieldName.boolean .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/boolean.svg);
+  mask-image: url(images/boolean.svg);
 }
 
 .fieldName.phone .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/call.svg);
+  mask-image: url(images/call.svg);
 }
 
 .fieldName.textarea .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/textarea.svg);
+  mask-image: url(images/textarea.svg);
 }
 
 .fieldName.url .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/link.svg);
+  mask-image: url(images/link.svg);
 }
 
 .fieldName.int .sfir-autocomplete-icon,
 .fieldName.double .sfir-autocomplete-icon,
 .fieldName.long .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/number.svg);
+  mask-image: url(images/number.svg);
 }
 
 .fieldName.address .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/home.svg);
+  mask-image: url(images/home.svg);
 }
 
 .fieldName.datetime .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/date-time.svg);
+  mask-image: url(images/date-time.svg);
 }
 
 .fieldName.date .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/date.svg);
+  mask-image: url(images/date.svg);
 }
 
 .fieldName.currency .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/currency.svg);
+  mask-image: url(images/currency.svg);
 }
 
 .fieldName.email .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/email.svg);
+  mask-image: url(images/email.svg);
 }
 
 .fieldName.location .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/checkin.svg);
+  mask-image: url(images/checkin.svg);
 }
 
 .fieldName.percent .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/percent.svg);
+  mask-image: url(images/percent.svg);
 }
 
 .fieldName.encryptedstring .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/lock.svg);
+  mask-image: url(images/lock.svg);
 }
 
 .fieldName.time .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/clock.svg);
+  mask-image: url(images/clock.svg);
 }
 
 .fieldName.complexvalue .sfir-autocomplete-icon {
   -webkit-mask-image: url(images/advanced_function.svg);
+  mask-image: url(images/advanced_function.svg);
 }
 
 .header {
@@ -718,8 +760,11 @@ svg.icon:hover {
   vertical-align: middle;
   vertical-align: -webkit-baseline-middle;
   -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
   -webkit-mask-size: 1.4rem;
+  mask-size: 1.4rem;
   -webkit-mask-position: center;
+  mask-position: center;
 }
 .marginTop {
   margin-top: 10px;
@@ -728,6 +773,7 @@ svg.icon:hover {
 .query-tabs {
   display: flex;
   padding: 0;
+  margin-top: 12px;
   position: relative;
   overflow-x: auto;
   flex-wrap: nowrap;
@@ -735,32 +781,47 @@ svg.icon:hover {
 }
 
 .query-tab {
-  padding: 8px 16px;
+  padding: 6px 6px 6px 13px;
   cursor: pointer;
+  background-color: light-dark(
+    var(--slds-g-color-neutral-base-95),
+    var(--slds-g-color-neutral-base-15)
+  );
   border: 1px solid transparent;
   border-bottom: none;
   margin-right: 4px;
-  border-radius: 4px 4px 0 0;
+  border-radius: 8px 8px 0 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   transition: all 0.2s ease;
   user-select: none;
 }
 
 .query-tab:hover {
-  background-color: #f4f6f9;
+  background-color: light-dark(
+    var(--slds-g-color-neutral-base-90),
+    var(--slds-g-color-neutral-base-20)
+  );
 }
 
 .query-tab.active {
-  background: #fff;
-  border-color: #dddbda;
-  border-bottom-color: #fff;
-  margin-bottom: -1px;
+  background: light-dark(
+    var(--slds-g-color-neutral-base-100),
+    var(--slds-g-color-neutral-base-10)
+  );
+  border-color: var(--slds-g-color-border-1);
+  border-bottom-color: light-dark(
+    var(--slds-g-color-neutral-base-100),
+    var(--slds-g-color-neutral-base-10)
+  );
 }
 
 .query-tab.active:hover {
-  background: #fff;
+  background: light-dark(
+    var(--slds-g-color-neutral-base-100),
+    var(--slds-g-color-neutral-base-10)
+  );
 }
 
 .query-tab.dragging {
@@ -787,13 +848,8 @@ svg.icon:hover {
 
 .query-tab-name {
   cursor: pointer;
-  padding: 2px 4px;
+  padding: 2px;
   border-radius: 2px;
-  transition: background-color 0.1s;
-}
-
-.query-tab-name:hover {
-  background-color: rgba(0, 0, 0, 0.05);
 }
 
 .query-tab-name-input {
@@ -813,13 +869,16 @@ svg.icon:hover {
 }
 
 .query-tab-close {
-  width: 16px;
-  height: 16px;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-bottom: 3px;
   border-radius: 50%;
-  font-size: 12px;
+  font-size: 16px;
+  line-height: 1;
   color: #706e6b;
   transition: background-color 0.1s;
 }
@@ -830,13 +889,15 @@ svg.icon:hover {
 }
 
 .add-tab-button {
-  padding: 8px;
+  padding: 6px 8px 10px;
   cursor: pointer;
   color: #706e6b;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 4px;
+  font-size: 18px;
+  line-height: 1;
   transition: background-color 0.1s;
 }
 

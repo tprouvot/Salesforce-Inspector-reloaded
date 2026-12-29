@@ -185,14 +185,14 @@ test.describe("REST Explore", () => {
     const methodSelect = page.locator('select.slds-select:has(option[value="GET"])');
     const bodyInput = page.locator("textarea.slds-textarea");
     const saveBtn = page.getByRole("button", {name: "Save Query"});
-    const sendBtn = page.getByRole("button", {name: "Send"});
     const listbox = page.locator("#query-search-listbox");
     const options = listbox.locator("[role='option']");
 
-    // Save Query sits on the Send row, and no inline Clear button clutters the toolbar.
+    // Save Query sits immediately after the search input on the toolbar row, and no inline Clear button clutters the toolbar.
+    const searchBox = await page.locator(".sfir-query-search").boundingBox();
     const saveBox = await saveBtn.boundingBox();
-    const sendBox = await sendBtn.boundingBox();
-    expect(Math.abs(saveBox.y - sendBox.y), "Save Query sits on the Send row").toBeLessThan(2);
+    expect(Math.abs(saveBox.y - searchBox.y), "Save Query sits on the search row").toBeLessThan(2);
+    expect(saveBox.x, "Save Query follows the search input").toBeGreaterThan(searchBox.x);
     await expect(page.locator(".sfir-query-toolbar button", {hasText: "Clear"})).toHaveCount(0);
 
     // 1. All is selected by default, sits directly after Request, and left-aligns its dropdown to the search input.

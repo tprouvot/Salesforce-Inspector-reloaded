@@ -209,7 +209,7 @@ class App extends React.Component {
               h("div", {className: "slds-col slds-size_8-of-12"},
                 h("button", {className: "slds-button slds-button_neutral", disabled: model.allLimitData.length == 0, onClick: this.onCopyAsJson, title: "Copy raw JSON to clipboard"}, "Copy")
               ),
-              h("div", {className: "slds-col slds-size_2-of-12", style: { display: "flex", justifyContent: "flex-end" }},
+              h("div", {className: "slds-col slds-size_2-of-12", style: {display: "flex", justifyContent: "flex-end"}},
                 h(Combobox, {
                   id: "sfir-limits-sort",
                   value: model.sortBy.value,

@@ -352,9 +352,9 @@ class Model {
       let importAction = self.importAction;
 
       if (importAction == "delete" || importAction == "undelete") {
-        yield { value: "Id", title: "Record ID" };
+        yield {value: "Id", title: "Record ID"};
       } else if (importAction == "deleteMetadata") {
-        yield { value: "DeveloperName", title: "Developer Name" };
+        yield {value: "DeveloperName", title: "Developer Name"};
       } else {
         let sobjectName = self.importType;
         let sobjectDescribe = self.describeInfo.describeSobject(self.apiType == "Tooling", sobjectName).sobjectDescribe;
@@ -362,31 +362,31 @@ class Model {
           let idFieldName = self.idFieldName();
           for (let field of sobjectDescribe.fields) {
             if (field.createable || field.updateable) {
-              yield { value: field.name, title: field.label };
+              yield {value: field.name, title: field.label};
               for (let referenceSobjectName of field.referenceTo) {
                 let referenceSobjectDescribe = self.describeInfo.describeSobject(self.apiType == "Tooling", referenceSobjectName).sobjectDescribe;
                 if (referenceSobjectDescribe) {
                   for (let referenceField of referenceSobjectDescribe.fields) {
                     if (referenceField.idLookup) {
-                      yield { value: field.relationshipName + ":" + referenceSobjectDescribe.name + ":" + referenceField.name, title: referenceField.label + " (External ID)" };
+                      yield {value: field.relationshipName + ":" + referenceSobjectDescribe.name + ":" + referenceField.name, title: referenceField.label + " (External ID)"};
                     }
                   }
                 }
               }
             } else if (field.idLookup && field.name.toLowerCase() == idFieldName.toLowerCase()) {
-              yield { value: field.name, title: field.label };
+              yield {value: field.name, title: field.label};
             } else if (importAction == "upsertMetadata") {
               if (["DeveloperName", "MasterLabel"].includes(field.name) || field.custom) {
-                yield { value: field.name, title: field.label };
+                yield {value: field.name, title: field.label};
               }
             }
           }
         }
       }
-      yield { value: "__Status", title: "Import Status" };
-      yield { value: "__Id", title: "Result ID" };
-      yield { value: "__Action", title: "Result Action" };
-      yield { value: "__Errors", title: "Result Errors" };
+      yield {value: "__Status", title: "Import Status"};
+      yield {value: "__Id", title: "Result ID"};
+      yield {value: "__Action", title: "Result Action"};
+      yield {value: "__Errors", title: "Result Errors"};
     }());
   }
 
@@ -1337,9 +1337,9 @@ class App extends React.Component {
                                     dropdownWidth: "calc(100% * 4/3)",
                                     showSecondaryText: true,
                                     options: model.sobjectList().map(s => ({
-                                      value: s.name,            // API Name
-                                      label: s.name,            // Primary display text
-                                      title: s.label,           // Hover tooltip
+                                      value: s.name, // API Name
+                                      label: s.name, // Primary display text
+                                      title: s.label, // Hover tooltip
                                       // Only show secondary text if the API name and Label are different
                                       secondaryText: s.name !== s.label ? s.label : undefined
                                     })),
@@ -1372,7 +1372,7 @@ class App extends React.Component {
                               h(Combobox, {
                                 id: "form-external-id",
                                 isSearchable: true,
-                                options: model.idLookupList().map(s => ({ label: s, value: s, title: s })),
+                                options: model.idLookupList().map(s => ({label: s, value: s, title: s})),
                                 value: model.externalId,
                                 disabled: model.isWorking(),
                                 hasError: !!model.externalIdError(),
@@ -1599,36 +1599,36 @@ class ColumnMapper extends React.Component {
   }
   render() {
     let {model, column} = this.props;
-   
+
     // Check if the column is skipped (starts with _)
     let isSkipped = column.isColumnSkipped() && model.greyOutSkippedColumns;
     let widthClass = column.columnError() ? "slds-size_8-of-12" : "slds-size_12-of-12";
-   
+
     return h("div", {className: "slds-form-element__row"},
       h("div", {className: "slds-form-element slds-size_1-of-1"},
         h("label", {className: "slds-form-element__label"}, column.columnOriginalValue),
         h("div", {className: "slds-form-element__control slds-grid"},
           h(Combobox, {
             className: widthClass + (isSkipped ? " slds-disabled" : ""),
-            style: isSkipped ? { opacity: 0.75 } : {},
+            style: isSkipped ? {opacity: 0.75} : {},
             isSearchable: true,
             fixedDropdown: true,
             options: model.columnList().map(s => ({
               value: s.value,
-              label: s.value,         // Selected = API
-              title: s.title,         // Hover = Label
-              secondaryText: s.title  // Dropdown Hint = Label
+              label: s.value, // Selected = API
+              title: s.title, // Hover = Label
+              secondaryText: s.title // Dropdown Hint = Label
             })),
             value: column.columnValue,
             disabled: model.isWorking(),
             hasError: !!column.columnError(),
-            showSecondaryText: true,  // Display "API Name - Label" format
+            showSecondaryText: true, // Display "API Name - Label" format
             onChange: (val) => {
               column.columnValue = val;
               model.didUpdate();
             }
           }),
-          h("div", {className: "slds-size_4-of-12 slds-text-align_right", hidden: !column.columnError(), style: { paddingLeft: "0.5rem", flexShrink: 0 }},
+          h("div", {className: "slds-size_4-of-12 slds-text-align_right", hidden: !column.columnError(), style: {paddingLeft: "0.5rem", flexShrink: 0}},
             h("span", {className: "slds-text-color_error"}, column.columnError()), " ",
             h("button", {className: "slds-button slds-button_neutral", onClick: this.onColumnSkipClick, hidden: model.isWorking(), title: "Don't import this column"}, "Skip")
           )

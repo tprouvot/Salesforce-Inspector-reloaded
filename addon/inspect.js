@@ -1485,7 +1485,7 @@ class FieldRow extends TableRow {
     }
     if (fieldDescribe.type === "boolean") {
       return [
-        {value: "true", label: "true", title: "true"}, 
+        {value: "true", label: "true", title: "true"},
         {value: "false", label: "false", title: "false"}
       ];
     }
@@ -1498,15 +1498,15 @@ class FieldRow extends TableRow {
       let controllerIndex = getControllerValueIndex(controllerRow && controllerRow.fieldDescribe, this.controllerCurrentValue());
       options = options.filter(pv => isValueValidForControllerIndex(pv.validFor, controllerIndex));
     }
-    
+
     // Selected = API (label), Hover = Label (title), Dropdown = Label (secondaryText)
     options = options.map(pv => ({
       value: pv.value,
-      label: pv.value, 
+      label: pv.value,
       title: pv.label,
       secondaryText: pv.label
     }));
-    
+
     if (fieldDescribe.type === "picklist") {
       let currentValueIsBlank = this.dataTypedValue == null || this.dataTypedValue === "";
       if (fieldDescribe.nillable || currentValueIsBlank) {

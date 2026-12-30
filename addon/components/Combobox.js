@@ -54,7 +54,7 @@ export function isValueValidForControllerIndex(validFor, controllerIndex) {
   if (controllerIndex == null || controllerIndex < 0) return false;
   if (!validFor) return true;
   let bytes;
-  try { bytes = atob(validFor); } catch (e) { return true; }
+  try { bytes = atob(validFor); } catch { return true; }
   let byteIndex = Math.floor(controllerIndex / 8);
   if (byteIndex >= bytes.length) return false;
   let bitIndex = 7 - (controllerIndex % 8);
@@ -99,28 +99,28 @@ export class Combobox extends React.Component {
     this.optionNodes = {};
     this.scrollParent = null;
     this.positionListenersAttached = false;
-   
+
     this.onTriggerClick = this.onTriggerClick.bind(this);
     this.onTriggerKeyDown = this.onTriggerKeyDown.bind(this);
     this.onDocumentMouseDown = this.onDocumentMouseDown.bind(this);
     this.updateDropdownPosition = this.updateDropdownPosition.bind(this);
   }
- 
+
   componentDidMount() {
     document.addEventListener("mousedown", this.onDocumentMouseDown, true);
     if (this.props.autoFocus && this.refs.triggerInput) this.refs.triggerInput.focus();
   }
- 
+
   componentWillUnmount() {
     document.removeEventListener("mousedown", this.onDocumentMouseDown, true);
     this.detachPositionListeners();
     if (this.debounceTimeout) clearTimeout(this.debounceTimeout);
   }
- 
+
   componentDidUpdate(prevProps, prevState) {
     if (prevProps.value !== this.props.value && this.props.isSearchable) {
       let match = (this.props.options || []).find(o => o.value === this.props.value);
-      this.setState({ inputValue: match && match.label !== undefined ? match.label : (this.props.value || "") });
+      this.setState({inputValue: match && match.label !== undefined ? match.label : (this.props.value || "")});
     }
 
     if (this.props.fixedDropdown) {
@@ -133,38 +133,38 @@ export class Combobox extends React.Component {
     }
 
     if (!this.state.isOpen) return;
-   
+
     let visibleOptions = this.getVisibleOptions();
     let maxIndex = visibleOptions.length - 1;
-   
+
     if (this.state.highlightedIndex > maxIndex) {
-      this.setState({ highlightedIndex: maxIndex });
+      this.setState({highlightedIndex: maxIndex});
       return;
     }
-   
+
     let isOpening = !prevState.isOpen;
     if (this.state.highlightedIndex !== prevState.highlightedIndex || isOpening) {
       this.scrollHighlightedIntoView(isOpening);
     }
   }
- 
+
   scrollHighlightedIntoView(isInstant) {
     let node = this.optionNodes[this.state.highlightedIndex];
     let listbox = this.refs.listbox;
-   
+
     if (node && listbox) {
       let listboxRect = listbox.getBoundingClientRect();
       let nodeRect = node.getBoundingClientRect();
       let scrollBehavior = isInstant ? "auto" : "smooth";
-     
+
       if (nodeRect.top < listboxRect.top) {
-        listbox.scrollTo({ top: listbox.scrollTop - (listboxRect.top - nodeRect.top), behavior: scrollBehavior });
+        listbox.scrollTo({top: listbox.scrollTop - (listboxRect.top - nodeRect.top), behavior: scrollBehavior});
       } else if (nodeRect.bottom > listboxRect.bottom) {
-        listbox.scrollTo({ top: listbox.scrollTop + (nodeRect.bottom - listboxRect.bottom), behavior: scrollBehavior });
+        listbox.scrollTo({top: listbox.scrollTop + (nodeRect.bottom - listboxRect.bottom), behavior: scrollBehavior});
       }
     }
   }
- 
+
   getScrollParent(el) {
     for (let p = el && el.parentElement; p && p !== document.body; p = p.parentElement) {
       let oy = getComputedStyle(p).overflowY;
@@ -172,7 +172,7 @@ export class Combobox extends React.Component {
     }
     return null;
   }
- 
+
   attachPositionListeners() {
     if (this.positionListenersAttached) return;
     this.scrollParent = this.getScrollParent(this.refs.container);
@@ -180,7 +180,7 @@ export class Combobox extends React.Component {
     window.addEventListener("resize", this.updateDropdownPosition);
     this.positionListenersAttached = true;
   }
- 
+
   detachPositionListeners() {
     if (!this.positionListenersAttached) return;
     window.removeEventListener("scroll", this.updateDropdownPosition, true);
@@ -188,14 +188,14 @@ export class Combobox extends React.Component {
     this.positionListenersAttached = false;
     this.scrollParent = null;
   }
- 
+
   updateDropdownPosition(e) {
     if (!this.props.fixedDropdown || !this.state.isOpen) return;
     if (e && e.type === "scroll" && this.refs.listbox && e.target === this.refs.listbox) return;
     let container = this.refs.container;
     if (!container) return;
     let rect = container.getBoundingClientRect();
-   
+
     let sp = this.scrollParent;
     if (sp) {
       let spRect = sp.getBoundingClientRect();
@@ -204,7 +204,7 @@ export class Combobox extends React.Component {
         return;
       }
     }
-   
+
     let gap = 2;
     let spaceBelow = window.innerHeight - rect.bottom;
     let openUp = spaceBelow < 260 && rect.top > spaceBelow;
@@ -222,70 +222,70 @@ export class Combobox extends React.Component {
       style.top = (rect.bottom + gap) + "px";
       style.bottom = "auto";
     }
-   
+
     let prev = this.state.dropdownStyle;
     if (prev && JSON.stringify(prev) === JSON.stringify(style)) return;
-    this.setState({ dropdownStyle: style });
+    this.setState({dropdownStyle: style});
   }
- 
+
   onDocumentMouseDown(e) {
     if (this.state.isOpen && this.refs.container && !this.refs.container.contains(e.target)) {
       this.closeDropdown();
     }
   }
- 
+
   isMulti() { return this.props.mode === "multi"; }
- 
+
   selectedValues() {
-    let { value } = this.props;
+    let {value} = this.props;
     if (this.isMulti()) return value ? value.split(";").filter(v => v !== "") : [];
     return value == null ? [] : [value];
   }
- 
+
   isSelected(option) { return this.selectedValues().includes(option.value); }
- 
+
   getVisibleOptions() {
-    let { options = [], isSearchable } = this.props;
+    let {options = [], isSearchable} = this.props;
     let val = isSearchable ? this.state.inputValue : this.props.value;
     if (!isSearchable || !this.state.isFiltering || !val) return options;
-   
+
     let lowerVal = val.toLowerCase();
     return options.filter(o =>
-      (o.label && o.label.toLowerCase().includes(lowerVal)) ||
-      (o.value && o.value.toLowerCase().includes(lowerVal)) ||
-      (o.title && o.title.toLowerCase().includes(lowerVal)) ||
-      (o.secondaryText && o.secondaryText.toLowerCase().includes(lowerVal))
+      (o.label && o.label.toLowerCase().includes(lowerVal))
+      || (o.value && o.value.toLowerCase().includes(lowerVal))
+      || (o.title && o.title.toLowerCase().includes(lowerVal))
+      || (o.secondaryText && o.secondaryText.toLowerCase().includes(lowerVal))
     );
   }
- 
+
   openDropdown() {
     if (this.props.disabled) return;
-    let { onToggle } = this.props;
+    let {onToggle} = this.props;
     let selected = this.selectedValues();
     let visibleOptions = this.props.options || [];
-   
+
     let initialIndex = visibleOptions.findIndex(o => selected.includes(o.value));
-    this.setState({ isOpen: true, isFiltering: false, highlightedIndex: initialIndex >= 0 ? initialIndex : 0 }, () => {
+    this.setState({isOpen: true, isFiltering: false, highlightedIndex: initialIndex >= 0 ? initialIndex : 0}, () => {
       if (onToggle) onToggle(true);
     });
   }
- 
+
   closeDropdown() {
-    let { onToggle } = this.props;
-    this.setState({ isOpen: false, isFiltering: false, highlightedIndex: -1, dropdownStyle: null }, () => {
+    let {onToggle} = this.props;
+    this.setState({isOpen: false, isFiltering: false, highlightedIndex: -1, dropdownStyle: null}, () => {
       if (onToggle) onToggle(false);
     });
   }
- 
+
   onTriggerClick() {
     if (this.props.disabled) return;
     this.state.isOpen ? this.closeDropdown() : this.openDropdown();
   }
- 
+
   selectOption(option) {
     if (!option || this.props.disabled) return;
     if (this.debounceTimeout) clearTimeout(this.debounceTimeout);
-   
+
     if (this.isMulti()) {
       let selected = this.selectedValues();
       let newSelected = selected.includes(option.value)
@@ -294,30 +294,30 @@ export class Combobox extends React.Component {
       if (this.props.onChange) this.props.onChange(newSelected.join(";"));
     } else {
       if (this.props.isSearchable) {
-        this.setState({ inputValue: this.props.clearOnSelect ? "" : (option.label !== undefined ? option.label : option.value) });
+        this.setState({inputValue: this.props.clearOnSelect ? "" : (option.label !== undefined ? option.label : option.value)});
       }
       if (this.props.onChange) this.props.onChange(option.value);
       this.closeDropdown();
       if (this.refs.triggerInput && !this.props.clearOnSelect) this.refs.triggerInput.focus();
     }
   }
- 
+
   moveHighlight(delta, maxLen) {
     if (maxLen === 0) return;
     let next = Math.max(0, Math.min(this.state.highlightedIndex + delta, maxLen - 1));
-    this.setState({ highlightedIndex: next });
+    this.setState({highlightedIndex: next});
   }
- 
+
   onTriggerKeyDown(e) {
     if (this.props.disabled) return;
-    let { onCancel, isSearchable, onKeyDown } = this.props;
+    let {onCancel, isSearchable, onKeyDown} = this.props;
     let visibleOptions = this.getVisibleOptions();
 
     if (onKeyDown) {
       onKeyDown(e);
       if (e.defaultPrevented) return;
     }
-   
+
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
@@ -350,7 +350,7 @@ export class Combobox extends React.Component {
           e.preventDefault();
           let char = e.key.toLowerCase();
           let startIndex = this.state.highlightedIndex + 1;
-         
+
           const findMatch = (start, end) => {
             for (let i = start; i < end; i++) {
               let labelText = (visibleOptions[i].label || "").toString().toLowerCase();
@@ -359,30 +359,30 @@ export class Combobox extends React.Component {
             }
             return -1;
           };
-         
+
           let matchIndex = findMatch(startIndex, visibleOptions.length);
           if (matchIndex === -1) matchIndex = findMatch(0, startIndex);
-          if (matchIndex !== -1) this.setState({ highlightedIndex: matchIndex, isOpen: true });
+          if (matchIndex !== -1) this.setState({highlightedIndex: matchIndex, isOpen: true});
         }
         break;
     }
   }
- 
+
   displayText() {
-    let { value, placeholder, options = [], isSearchable } = this.props;
+    let {value, placeholder, options = [], isSearchable} = this.props;
     if (isSearchable) return this.state.inputValue;
     if (this.isMulti()) {
       let selected = this.selectedValues();
-      return selected.length === 0 ? (placeholder || "") : selected.map(v => (options.find(o => o.value === v) || { label: v }).label).join(";");
+      return selected.length === 0 ? (placeholder || "") : selected.map(v => (options.find(o => o.value === v) || {label: v}).label).join(";");
     }
     if (value == null) return placeholder || "";
     let selectedOption = options.find(o => o.value === value);
     if (selectedOption) return selectedOption.label !== undefined ? selectedOption.label : value;
     return value === "" ? (placeholder || "") : value;
   }
- 
+
   selectedOptionLabel() {
-    let { options = [] } = this.props;
+    let {options = []} = this.props;
     let selected = this.selectedValues();
     if (selected.length === 0) return null;
     return selected.map(v => {
@@ -390,21 +390,21 @@ export class Combobox extends React.Component {
       return o ? (o.title || o.label || v) : v;
     }).join(", ");
   }
- 
+
   render() {
     let {
-      options = [], value, onChange, mode, isSearchable, isLoading, hideEmpty,
+      options = [], value, onChange, isSearchable, isLoading, hideEmpty,
       width, height, dropdownHeight, dropdownWidth, className, style, textAlign, fixedDropdown,
       id, name, label, labelClassName, title, placeholder, icon, ariaLabel, showLabel = true, showSecondaryText = false,
       disabled, hasError, errorMessage, showCheckmark = true,
       autoComplete = "nope", spellCheck = false, autoCorrect = "off"
     } = this.props;
-   
-    let { isOpen, highlightedIndex, dropdownStyle } = this.state;
+
+    let {isOpen, highlightedIndex, dropdownStyle} = this.state;
     let listboxId = this.instanceId + "-listbox";
     let helpId = this.instanceId + "-help";
     let optionId = i => this.instanceId + "-option-" + i;
-   
+
     let visibleOptions = this.getVisibleOptions();
     let inputTitle = title || this.selectedOptionLabel() || undefined;
 
@@ -424,161 +424,161 @@ export class Combobox extends React.Component {
     let showClear = isSearchable && this.state.inputValue && !disabled && !isLoading && !isValueAnOption && !icon;
 
     let comboboxInner = h("div", {
-        className: "slds-combobox_container" + (!label && hasError ? " slds-has-error" : ""),
-        ref: "container",
-        style: { position: "relative" }
+      className: "slds-combobox_container" + (!label && hasError ? " slds-has-error" : ""),
+      ref: "container",
+      style: {position: "relative"}
+    },
+    h("div", {
+      className: "slds-combobox slds-dropdown-trigger slds-dropdown-trigger_click" + (isOpen ? " slds-is-open" : ""),
+      "aria-expanded": isOpen,
+      "aria-haspopup": "listbox",
+      role: "combobox"
+    },
+    h("div", {
+      className: "slds-combobox__form-element slds-input-has-icon slds-input-has-icon_right",
+      role: "none",
+      style: height ? {height} : {}
+    },
+    h("input", {
+      type: "text",
+      id,
+      name,
+      "data-value": this.isMulti() ? this.selectedValues().join(";") : (value == null ? "" : value),
+      className: "slds-input slds-combobox__input",
+      placeholder,
+      readOnly: !isSearchable,
+      onChange: isSearchable ? (e) => {
+        let val = e.target.value;
+        this.setState({inputValue: val, isFiltering: true});
+        if (this.debounceTimeout) clearTimeout(this.debounceTimeout);
+        this.debounceTimeout = setTimeout(() => {
+          if (onChange) onChange(val);
+        }, 300);
+        if (!this.state.isOpen) this.openDropdown();
+      } : undefined,
+      disabled,
+      role: "textbox",
+      "aria-label": ariaLabel || label,
+      title: inputTitle,
+      "aria-controls": listboxId,
+      "aria-activedescendant": isOpen && highlightedIndex >= 0 ? optionId(highlightedIndex) : undefined,
+      "aria-describedby": hasError ? helpId : undefined,
+      autoComplete,
+      spellCheck,
+      autoCorrect,
+      value: this.displayText(),
+      onClick: this.onTriggerClick,
+      onBlur: this.props.onBlur,
+      onKeyDown: this.onTriggerKeyDown,
+      style: {
+        cursor: disabled ? "not-allowed" : (isSearchable ? "text" : "pointer"),
+        ...(height ? {height, minHeight: height} : {}),
+        ...(textAlign ? {textAlign} : {})
       },
-      h("div", {
-        className: "slds-combobox slds-dropdown-trigger slds-dropdown-trigger_click" + (isOpen ? " slds-is-open" : ""),
-        "aria-expanded": isOpen,
-        "aria-haspopup": "listbox",
-        role: "combobox"
+      ref: "triggerInput"
+    }),
+    showClear
+      ? h("button", {
+        className: "slds-button slds-button_icon slds-input__icon slds-input__icon_right",
+        title: "Clear",
+        onClick: (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          this.setState({inputValue: "", highlightedIndex: -1});
+          if (onChange) onChange("");
+          if (this.refs.triggerInput) this.refs.triggerInput.focus();
+          if (!this.state.isOpen) this.openDropdown();
+        }
       },
-      h("div", {
-        className: "slds-combobox__form-element slds-input-has-icon slds-input-has-icon_right",
-        role: "none",
-        style: height ? { height } : {}
-      },
-        h("input", {
-          type: "text",
-          id: id,
-          name: name,
-          "data-value": this.isMulti() ? this.selectedValues().join(";") : (value == null ? "" : value),
-          className: "slds-input slds-combobox__input",
-          placeholder: placeholder,
-          readOnly: !isSearchable,
-          onChange: isSearchable ? (e) => {
-            let val = e.target.value;
-            this.setState({ inputValue: val, isFiltering: true });
-            if (this.debounceTimeout) clearTimeout(this.debounceTimeout);
-            this.debounceTimeout = setTimeout(() => {
-              if (onChange) onChange(val);
-            }, 300);
-            if (!this.state.isOpen) this.openDropdown();
-          } : undefined,
-          disabled: disabled,
-          role: "textbox",
-          "aria-label": ariaLabel || label,
-          title: inputTitle,
-          "aria-controls": listboxId,
-          "aria-activedescendant": isOpen && highlightedIndex >= 0 ? optionId(highlightedIndex) : undefined,
-          "aria-describedby": hasError ? helpId : undefined,
-          autoComplete: autoComplete,
-          spellCheck: spellCheck,
-          autoCorrect: autoCorrect,
-          value: this.displayText(),
-          onClick: this.onTriggerClick,
-          onBlur: this.props.onBlur,
-          onKeyDown: this.onTriggerKeyDown,
-          style: {
-            cursor: disabled ? "not-allowed" : (isSearchable ? "text" : "pointer"),
-            ...(height ? { height: height, minHeight: height } : {}),
-            ...(textAlign ? { textAlign } : {})
-          },
-          ref: "triggerInput"
-        }),
-        showClear ?
-          h("button", {
-            className: "slds-button slds-button_icon slds-input__icon slds-input__icon_right",
-            title: "Clear",
-            onClick: (e) => {
-              e.stopPropagation();
-              e.preventDefault();
-              this.setState({ inputValue: "", highlightedIndex: -1 });
-              if (onChange) onChange("");
-              if (this.refs.triggerInput) this.refs.triggerInput.focus();
-              if (!this.state.isOpen) this.openDropdown();
-            }
-          },
-            h("svg", { className: "slds-button__icon slds-icon-text-light", "aria-hidden": "true" },
-              h("use", { xlinkHref: "symbols.svg#clear" })
-            )
-          )
-        : h("span", { className: "slds-icon_container slds-icon-utility-" + chevronIcon + " slds-current-color slds-input__icon slds-input__icon_right" },
-            h("svg", { className: "slds-icon slds-icon_xx-small" + (disabled ? " slds-icon-text-light" : ""), "aria-hidden": "true" },
-              h("use", { xlinkHref: "symbols.svg#" + chevronIcon })
-            )
-          )
-      ),
-      isOpen && !(hideEmpty && visibleOptions.length === 0 && !isLoading) ? h("div", {
-        id: listboxId,
-        ref: "listbox",
-        className: "slds-dropdown slds-dropdown_fluid slds-dropdown_length-5 slds-dropdown_left sfir-combobox-dropdown",
-        role: "listbox",
-        "aria-multiselectable": this.isMulti(),
-        style: Object.assign(
-          { width: dropdownWidth || "100%", minWidth: "0", maxWidth: dropdownWidth ? "none" : undefined, left: "0", transform: "none" },
-          dropdownHeight ? { maxHeight: dropdownHeight, overflowY: "auto" } : {},
-          fixedDropdown
-            ? (dropdownStyle || { position: "fixed", visibility: "hidden" })
-            : {}
+      h("svg", {className: "slds-button__icon slds-icon-text-light", "aria-hidden": "true"},
+        h("use", {xlinkHref: "symbols.svg#clear"})
+      )
+      )
+      : h("span", {className: "slds-icon_container slds-icon-utility-" + chevronIcon + " slds-current-color slds-input__icon slds-input__icon_right"},
+        h("svg", {className: "slds-icon slds-icon_xx-small" + (disabled ? " slds-icon-text-light" : ""), "aria-hidden": "true"},
+          h("use", {xlinkHref: "symbols.svg#" + chevronIcon})
         )
-      },
-        h("ul", { className: "slds-listbox slds-listbox_vertical", role: "presentation" },
-          visibleOptions.length === 0
-            ? h("li", { className: "slds-listbox__item", role: "presentation" },
-                h("div", { className: "slds-listbox__option slds-listbox__option_plain slds-media_small sfir-combobox-empty" }, isLoading ? "Loading..." : "No available options")
-              )
-            : visibleOptions.map((option, i) => {
-                let primaryText = (option.label !== undefined && option.label !== "") ? option.label : option.value;
-                let displayHint = showSecondaryText && option.secondaryText;
-               
-                return h("li", { className: "slds-listbox__item", role: "presentation", key: option.value },
-                  h("div", {
-                    id: optionId(i),
-                    "data-value": option.value,
-                    className: "slds-media slds-media_center slds-listbox__option slds-listbox__option_plain slds-media_small"
+      )
+    ),
+    isOpen && !(hideEmpty && visibleOptions.length === 0 && !isLoading) ? h("div", {
+      id: listboxId,
+      ref: "listbox",
+      className: "slds-dropdown slds-dropdown_fluid slds-dropdown_length-5 slds-dropdown_left sfir-combobox-dropdown",
+      role: "listbox",
+      "aria-multiselectable": this.isMulti(),
+      style: Object.assign(
+        {width: dropdownWidth || "100%", minWidth: "0", maxWidth: dropdownWidth ? "none" : undefined, left: "0", transform: "none"},
+        dropdownHeight ? {maxHeight: dropdownHeight, overflowY: "auto"} : {},
+        fixedDropdown
+          ? (dropdownStyle || {position: "fixed", visibility: "hidden"})
+          : {}
+      )
+    },
+    h("ul", {className: "slds-listbox slds-listbox_vertical", role: "presentation"},
+      visibleOptions.length === 0
+        ? h("li", {className: "slds-listbox__item", role: "presentation"},
+          h("div", {className: "slds-listbox__option slds-listbox__option_plain slds-media_small sfir-combobox-empty"}, isLoading ? "Loading..." : "No available options")
+        )
+        : visibleOptions.map((option, i) => {
+          let primaryText = (option.label !== undefined && option.label !== "") ? option.label : option.value;
+          let displayHint = showSecondaryText && option.secondaryText;
+
+          return h("li", {className: "slds-listbox__item", role: "presentation", key: option.value},
+            h("div", {
+              id: optionId(i),
+              "data-value": option.value,
+              className: "slds-media slds-media_center slds-listbox__option slds-listbox__option_plain slds-media_small"
                       + (this.isSelected(option) ? " slds-is-selected" : "")
                       + (i === highlightedIndex ? " slds-has-focus" : ""),
-                    role: "option",
-                    "aria-selected": this.isSelected(option),
-                    title: option.title || option.label || option.value,
-                    ref: el => { this.optionNodes[i] = el; },
-                    onMouseEnter: () => this.setState({ highlightedIndex: i }),
-                    onMouseDown: e => {
-                      e.preventDefault();
-                      this.selectOption(option);
-                    }
-                  },
-                  this.isMulti()
-                    ? h("span", { className: "slds-media__figure" },
-                        h("div", { className: "slds-checkbox" },
-                          h("input", { type: "checkbox", checked: this.isSelected(option), readOnly: true, tabIndex: -1 }),
-                          h("label", { className: "slds-checkbox__label" },
-                            h("span", { className: "slds-checkbox_faux" })
-                          )
-                        )
-                      )
-                    : showCheckmark !== false
-                      ? h("span", { className: "slds-media__figure slds-listbox__option-icon" },
-                          this.isSelected(option) ? h("svg", { className: "slds-icon slds-icon_x-small sfir-combobox-check-icon", "aria-hidden": "true" },
-                            h("use", { xlinkHref: "symbols.svg#check" })
-                          ) : null
-                        )
-                      : null,
-                  h("span", { className: "slds-media__body" },
-                    h("span", { className: "slds-truncate" },
-                      primaryText,
-                      displayHint ? h("span", { className: "sfir-combobox-option-label-hint" }, " \u2014 " + option.secondaryText) : null
-                    )
+              role: "option",
+              "aria-selected": this.isSelected(option),
+              title: option.title || option.label || option.value,
+              ref: el => { this.optionNodes[i] = el; },
+              onMouseEnter: () => this.setState({highlightedIndex: i}),
+              onMouseDown: e => {
+                e.preventDefault();
+                this.selectOption(option);
+              }
+            },
+            this.isMulti()
+              ? h("span", {className: "slds-media__figure"},
+                h("div", {className: "slds-checkbox"},
+                  h("input", {type: "checkbox", checked: this.isSelected(option), readOnly: true, tabIndex: -1}),
+                  h("label", {className: "slds-checkbox__label"},
+                    h("span", {className: "slds-checkbox_faux"})
                   )
-                  )
-                );
-              })
-        )
-      ) : null
-      ),
-      (!label && hasError && errorMessage) ? h("div", { className: "slds-form-element__help", id: helpId }, errorMessage) : null
+                )
+              )
+              : showCheckmark !== false
+                ? h("span", {className: "slds-media__figure slds-listbox__option-icon"},
+                  this.isSelected(option) ? h("svg", {className: "slds-icon slds-icon_x-small sfir-combobox-check-icon", "aria-hidden": "true"},
+                    h("use", {xlinkHref: "symbols.svg#check"})
+                  ) : null
+                )
+                : null,
+            h("span", {className: "slds-media__body"},
+              h("span", {className: "slds-truncate"},
+                primaryText,
+                displayHint ? h("span", {className: "sfir-combobox-option-label-hint"}, " \u2014 " + option.secondaryText) : null
+              )
+            )
+            )
+          );
+        })
+    )
+    ) : null
+    ),
+    (!label && hasError && errorMessage) ? h("div", {className: "slds-form-element__help", id: helpId}, errorMessage) : null
     );
 
     if (label) {
-      return h("div", { className: `slds-form-element ${hasError ? "slds-has-error" : ""} ${className || ""}`.trim(), style: rootStyle },
-        h("label", { className: `slds-form-element__label ${showLabel === false ? "slds-assistive-text" : ""} ${labelClassName || ""}`.trim() }, label),
-        h("div", { className: "slds-form-element__control" }, comboboxInner),
-        hasError && errorMessage ? h("div", { className: "slds-form-element__help", id: helpId }, errorMessage) : null
+      return h("div", {className: `slds-form-element ${hasError ? "slds-has-error" : ""} ${className || ""}`.trim(), style: rootStyle},
+        h("label", {className: `slds-form-element__label ${showLabel === false ? "slds-assistive-text" : ""} ${labelClassName || ""}`.trim()}, label),
+        h("div", {className: "slds-form-element__control"}, comboboxInner),
+        hasError && errorMessage ? h("div", {className: "slds-form-element__help", id: helpId}, errorMessage) : null
       );
     }
 
-    return h("div", { className: className, style: rootStyle }, comboboxInner);
+    return h("div", {className, style: rootStyle}, comboboxInner);
   }
 }

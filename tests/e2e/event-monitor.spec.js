@@ -61,7 +61,7 @@ test.describe("Event Monitor", () => {
     // Add test events directly without subscribing - using the global function
     await page.evaluate(() => {
       // Add a test event with the expected structure matching CometD message format
-      addTestEvent({
+      window.addTestEvent({
         event: {
           replayId: 12345,
           type: "ChangeEvent",

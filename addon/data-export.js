@@ -1108,11 +1108,11 @@ class Model {
 
   // ---------------------------------------------------------------------------
   // Bulk API 2.0 export
-  // Creates a query job, polls status, and streams results directly to a CSV 
+  // Creates a query job, polls status, and streams results directly to a CSV
   // to prevent DOM freezing on massive datasets.
   // ---------------------------------------------------------------------------
 
-  // Pins the API version to the job record to prevent 409 errors if the user 
+  // Pins the API version to the job record to prevent 409 errors if the user
   // changes the extension's API version while a job is running.
   bulkEndpoint(suffix = "", version = apiVersion) {
     return `/services/data/v${version}/jobs/query${suffix}`;
@@ -1122,7 +1122,7 @@ class Model {
     return this.bulkEndpoint(`/${job.jobId}${suffix}`, job.apiVersion || apiVersion);
   }
 
-  // Wrapper for bulk REST calls. Disables cache-busting because Bulk API 2.0 
+  // Wrapper for bulk REST calls. Disables cache-busting because Bulk API 2.0
   // strictly rejects undefined query parameters.
   bulkRest(url, options = {}, rawResponse) {
     return sfConn.rest(url, {...options, useCache: false}, rawResponse);
@@ -1276,10 +1276,8 @@ class Model {
             ? `Bulk job complete${this.bulkJob.recordCount != null ? ` - ${this.bulkJob.recordCount} record${s(this.bulkJob.recordCount)}` : ""}`
             : `Bulk job ${res.state.toLowerCase()}`;
         }
-      } else {
-        if (this.isBulk()) {
-          this.exportStatus = `Bulk job ${res.state}...`;
-        }
+      } else if (this.isBulk()) {
+        this.exportStatus = `Bulk job ${res.state}...`;
       }
       this.didUpdate();
     }).catch(error => {
@@ -2215,10 +2213,6 @@ class App extends React.Component {
     ];
   }
 
-  componentWillUnmount() {
-    document.removeEventListener("mousedown", this.handleDocumentMouseDown);
-  }
-
   componentDidMount() {
     let {model} = this.props;
     let queryInput = this.refs.query;
@@ -2308,6 +2302,7 @@ class App extends React.Component {
   }
   componentWillUnmount() {
     let {model} = this.props;
+    document.removeEventListener("mousedown", this.handleDocumentMouseDown);
     if (this.removeBulkStorageListener) {
       this.removeBulkStorageListener();
     }
@@ -2348,18 +2343,16 @@ class App extends React.Component {
           const entryElapsed = entry.totalProcessingTime != null
             ? formatDurationMs(entry.totalProcessingTime)
             : (entry.completedAt ? model.bulkElapsed(entry) : "");
-          const sep = key => h("span", {key, className: "slds-m-horizontal_x-small slds-text-color_weak"}, "\u00b7");
           return h("li", {key: entry.jobId, className: "slds-item slds-text-body_small sfir-bulk-history-item"},
             h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
               h("div", {className: "slds-truncate slds-p-right_small", title: entry.query},
                 entry.query ? h("code", {className: "slds-truncate sfir-bulk-history-query"}, entry.query) : null,
-                h("div", {className: "slds-grid slds-grid_vertical-align-center slds-m-top_xxx-small slds-text-color_weak"},
-                  h("span", {}, entry.jobId),
-                  sep("s1"),
-                  h("span", {}, new Date(entry.submittedAt).toLocaleString()),
-                  entryElapsed ? [sep("s1b"), h("span", {key: "el"}, entryElapsed)] : null,
-                  entry.recordCount != null ? [sep("s2"), h("span", {key: "rc"}, `${entry.recordCount.toLocaleString()} record${s(entry.recordCount)}`)] : null,
-                  h("span", {className: `slds-badge slds-theme_${entryTheme} slds-m-left_x-small sfir-bulk-history-badge`}, entry.state)
+                h("div", {className: "sfir-bulk-history-meta slds-m-top_xxx-small slds-text-color_weak"},
+                  h("span", {className: "slds-truncate"}, entry.jobId),
+                  h("span", {className: "slds-truncate"}, new Date(entry.submittedAt).toLocaleString()),
+                  h("span", {className: "slds-truncate"}, entryElapsed || ""),
+                  h("span", {className: "slds-truncate"}, entry.recordCount != null ? `${entry.recordCount.toLocaleString()} record${s(entry.recordCount)}` : ""),
+                  h("span", {className: `slds-badge slds-theme_${entryTheme} sfir-bulk-history-badge`}, entry.state)
                 )
               ),
               entryComplete
@@ -2424,7 +2417,7 @@ class App extends React.Component {
       );
     }
 
-    const field = (label, value) => h("div", {key: label, className: "slds-col slds-size_1-of-2 slds-large-size_1-of-4 slds-p-right_small slds-p-bottom_xx-small"},
+    const field = (label, value) => h("div", {key: label, className: "slds-col slds-p-right_large slds-p-bottom_xx-small"},
       h("dt", {className: "slds-text-title slds-truncate"}, label),
       h("dd", {className: "slds-text-body_small slds-truncate", title: String(value)}, value)
     );
@@ -2962,7 +2955,7 @@ function stripCsvHeaderRow(csv) {
 }
 
 /**
- * Fast, read-only preview of the first CSV rows. 
+ * Fast, read-only preview of the first CSV rows.
  * Skips parsing gracefully if the arbitrary cut lands inside a quoted newline.
  */
 function buildCsvPreview(csv, rowLimit = 20) {

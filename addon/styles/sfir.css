@@ -497,4 +497,16 @@ a.download-salesforce {
 .sfir-bulk-history-badge {
   padding: 0.1rem 0.375rem;
   line-height: 1.25;
+  justify-self: start;
+}
+
+.sfir-bulk-history-meta {
+  display: grid;
+  grid-template-columns: 12rem 12rem 6rem 9rem auto;
+  align-items: center;
+  column-gap: var(--slds-g-spacing-3, 0.75rem);
+}
+
+.sfir-bulk-history-meta_import {
+  grid-template-columns: 12rem 12rem 6rem 14rem auto;
 }

@@ -787,7 +787,7 @@ export class Model {
     }
   }
 
-  // Serializes queued rows into CSV payloads. Splits payloads to stay under 
+  // Serializes queued rows into CSV payloads. Splits payloads to stay under
   // Salesforce's ~100 MB raw CSV per-job limit. Ignores columns starting with "_".
   buildBulkCsvChunks() {
     const header = this.importData.importTable.header;
@@ -1528,7 +1528,7 @@ function csvSerialize(table, separator) {
 }
 
 /**
- * Removes the header row from result CSVs for concatenation. 
+ * Removes the header row from result CSVs for concatenation.
  * Safe to cut at the first newline since field names never contain them.
  */
 function stripCsvHeaderRow(csv) {
@@ -1873,23 +1873,20 @@ export class App extends React.Component {
           const entryElapsed = entry.totalProcessingTime != null
             ? formatDurationMs(entry.totalProcessingTime)
             : (entry.completedAt ? model.bulkElapsed(entry) : "");
-          const sep = key => h("span", {key, className: "slds-m-horizontal_x-small slds-text-color_weak"}, "\u00b7");
           return h("li", {key: entry.jobId, className: "slds-item slds-text-body_small sfir-bulk-history-item"},
             h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
               h("div", {className: "slds-truncate slds-p-right_small"},
                 h("div", {className: "slds-grid slds-grid_vertical-align-center"},
                   h("span", {className: "slds-text-title"}, `${entry.actionName || entry.operation} ${entry.object}`),
-                  h("span", {className: `slds-badge slds-theme_${entryTheme} slds-m-left_x-small sfir-bulk-history-badge`}, entry.state)
+                  entry.totalRecords != null ? h("span", {className: "slds-text-body_small slds-text-color_weak slds-m-horizontal_xx-small"}, "\u2022") : null,
+                  entry.totalRecords != null ? h("span", {className: "slds-text-body_small slds-text-color_weak"}, `${entry.totalRecords.toLocaleString()} record${entry.totalRecords === 1 ? "" : "s"}`) : null
                 ),
-                h("div", {className: "slds-m-top_xxx-small slds-text-color_weak"},
-                  h("span", {}, entry.jobId),
-                  sep("s2"),
-                  h("span", {}, new Date(entry.submittedAt).toLocaleString()),
-                  entryElapsed ? [sep("s2b"), h("span", {key: "el"}, entryElapsed)] : null,
-                  entry.recordsProcessed != null ? [
-                    sep("s3"),
-                    h("span", {key: "rc"}, `${entrySucceeded.toLocaleString()} succeeded, ${(entry.recordsFailed || 0).toLocaleString()} failed`)
-                  ] : null
+                h("div", {className: "sfir-bulk-history-meta sfir-bulk-history-meta_import slds-m-top_xxx-small slds-text-color_weak"},
+                  h("span", {className: "slds-truncate"}, entry.jobId),
+                  h("span", {className: "slds-truncate"}, new Date(entry.submittedAt).toLocaleString()),
+                  h("span", {className: "slds-truncate"}, entryElapsed || ""),
+                  h("span", {className: "slds-truncate"}, entry.recordsProcessed != null ? `${entrySucceeded.toLocaleString()} succeeded, ${(entry.recordsFailed || 0).toLocaleString()} failed` : ""),
+                  h("span", {className: `slds-badge slds-theme_${entryTheme} sfir-bulk-history-badge`}, entry.state)
                 )
               ),
               [BULK_STATE.JOB_COMPLETE, BULK_STATE.FAILED, BULK_STATE.ABORTED].includes(entry.state)
@@ -1964,7 +1961,7 @@ export class App extends React.Component {
       );
     }
 
-    const field = (label, value) => h("div", {key: label, className: "slds-col slds-size_1-of-2 slds-large-size_1-of-6 slds-p-right_small slds-p-bottom_xx-small"},
+    const field = (label, value) => h("div", {key: label, className: "slds-col slds-p-right_large slds-p-bottom_xx-small"},
       h("dt", {className: "slds-text-title slds-truncate"}, label),
       h("dd", {className: "slds-text-body_small slds-truncate", title: String(value)}, value)
     );
@@ -1991,7 +1988,6 @@ export class App extends React.Component {
           }, (complete || failed) ? `Download Failed (${(job.recordsFailed || 0).toLocaleString()})` : "Download Failed"),
           h("button", {
             key: "refresh",
-            key: "refresh",
             type: "button",
             className: "slds-button slds-button_neutral",
             hidden: complete || failed,
@@ -2000,7 +1996,6 @@ export class App extends React.Component {
           }, "Refresh status"),
           h("button", {
             key: "abort",
-            key: "abort",
             type: "button",
             className: "slds-button slds-button_destructive",
             hidden: complete || failed,
@@ -2008,7 +2003,6 @@ export class App extends React.Component {
             title: "Ask Salesforce to cancel this job"
           }, "Abort"),
           h("button", {
-            key: "toggle",
             key: "toggle",
             type: "button",
             className: "slds-button slds-button_neutral",

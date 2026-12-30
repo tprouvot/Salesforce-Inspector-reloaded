@@ -1055,12 +1055,30 @@ class Model {
     if (savedTabs) {
       this.queryTabs = JSON.parse(savedTabs);
       if (queryFromUrl) {
-        const newTabName = `${Model.QUERY_TAB_PREFIX} ${this.queryTabs.length + 1}`;
-        this.queryTabs.push({name: newTabName, query: this.initialQuery, queryTooling: this.queryTooling, queryAll: this.queryAll, results: null, isManuallyRenamed: false});
-        this.activeTabIndex = this.queryTabs.length - 1;
-        this.saveQueryTabs();
+        const normalizedQuery = (this.initialQuery || "").trim();
+        const existingIndex = this.queryTabs.findIndex(tab =>
+          (tab.query || "").trim() === normalizedQuery && Boolean(tab.queryTooling) === Boolean(this.queryTooling)
+        );
+        if (existingIndex !== -1) {
+          this.activeTabIndex = existingIndex;
+          localStorage.setItem(`${this.sfHost}_activeQueryTab`, String(this.activeTabIndex));
+        } else {
+          const newTabName = `${Model.QUERY_TAB_PREFIX} ${this.queryTabs.length + 1}`;
+          this.queryTabs.push({name: newTabName, query: this.initialQuery, queryTooling: this.queryTooling, queryAll: this.queryAll, results: null, isManuallyRenamed: false});
+          this.activeTabIndex = this.queryTabs.length - 1;
+          this.saveQueryTabs();
+        }
       } else {
-        this.activeTabIndex = 0;
+        const storedIndex = parseInt(localStorage.getItem(`${this.sfHost}_activeQueryTab`), 10);
+        this.activeTabIndex = Number.isInteger(storedIndex) && storedIndex >= 0 && storedIndex < this.queryTabs.length
+          ? storedIndex
+          : 0;
+        const activeTab = this.queryTabs[this.activeTabIndex];
+        if (activeTab) {
+          this.initialQuery = activeTab.query || "";
+          this.queryTooling = activeTab.queryTooling || false;
+          this.queryAll = activeTab.queryAll || false;
+        }
       }
     } else {
       this.queryTabs = [{name: `${Model.QUERY_TAB_PREFIX} 1`, query: this.initialQuery, queryTooling: this.queryTooling, queryAll: this.queryAll, results: null, isManuallyRenamed: false}];
@@ -1078,6 +1096,7 @@ class Model {
       isManuallyRenamed: tab.isManuallyRenamed || false
     }));
     localStorage.setItem(`${this.sfHost}_queryTabs`, JSON.stringify(tabsToSave));
+    localStorage.setItem(`${this.sfHost}_activeQueryTab`, String(this.activeTabIndex));
   }
 
   addQueryTab(previousTab = this.queryTabs[this.activeTabIndex]) {
@@ -1133,6 +1152,7 @@ class Model {
 
   setActiveTab(index, previousTab = this.queryTabs[this.activeTabIndex]) {
     this.activeTabIndex = index;
+    localStorage.setItem(`${this.sfHost}_activeQueryTab`, String(index));
     if (this.queryTabs[index] !== previousTab) {
       this.queryName = "";
       this.hideAutocomplete();

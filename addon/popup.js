@@ -289,6 +289,7 @@ class App extends React.PureComponent {
       v: ["click", "logsViewerBtn"],
       b: ["click", "apiStatisticsBtn"],
       c: ["click", "dependenciesExplorerBtn"],
+      q: ["click", "userConsoleBtn"],
       o: ["tab", "objectTab"],
       u: ["tab", "userTab"],
       s: ["tab", "shortcutTab"],
@@ -708,6 +709,26 @@ class App extends React.PureComponent {
               },
               h("strong", {}, "Management")
             ),
+            isOptionEnabled("user-console", hideButtonsOption)
+              ? h(
+                "div",
+                {
+                  className:
+                    "slds-col slds-size_1-of-1 slds-p-horizontal_xx-small slds-m-bottom_xx-small",
+                },
+                h(
+                  "a",
+                  {
+                    ref: "userConsoleBtn",
+                    href: "user-console.html?" + hostArg,
+                    target: linkTarget,
+                    title: "Create, clone, compare and manage access for users",
+                    className: "page-button slds-button slds-button_neutral",
+                  },
+                  h("span", {}, "User Console (", h("u", {}, "q"), ")")
+                )
+              )
+              : null,
             isOptionEnabled("generate-token", hideButtonsOption)
               ? h(
                 "div",
@@ -1699,7 +1720,7 @@ class AllDataBoxUsers extends React.PureComponent {
       }),
       h(
         "div",
-        {className: "all-data-box-inner" + (!selectedUser ? " empty" : "")},
+        {className: "all-data-box-inner" + (!selectedUser ? " empty" : " slds-p-bottom_x-small")},
         selectedUser
           ? h(UserDetails, {
             user: selectedUser,
@@ -2783,7 +2804,7 @@ class AllDataBoxShortcut extends React.PureComponent {
       }),
       h(
         "div",
-        {className: "all-data-box-inner" + (!selectedUser ? " empty" : "")},
+        {className: "all-data-box-inner" + (!selectedUser ? " empty" : " slds-p-bottom_x-small")},
         selectedUser
           ? h(UserDetails, {
             user: selectedUser,
@@ -3561,6 +3582,15 @@ class UserDetails extends React.PureComponent {
     return "inspect.html?" + args;
   }
 
+  getUserConsoleLink(tab, userId) {
+    let {sfHost} = this.props;
+    let args = new URLSearchParams();
+    args.set("host", sfHost);
+    args.set("tab", tab);
+    args.set(tab === "clone" ? "userId" : "userIds", userId);
+    return "user-console.html?" + args;
+  }
+
   getUserSummaryLink(userId) {
     let {sfHost} = this.props;
     return (
@@ -3884,56 +3914,100 @@ class UserDetails extends React.PureComponent {
       ),
       h(
         "div",
-        {ref: "userButtons", className: "slds-button-group justify-center"},
+        {className: "slds-grid justify-center slds-m-top_x-small"},
         h(
-          "a",
-          {
-            href: this.getUserDetailLink(user.Id),
-            target: linkTarget,
-            onClick: handleLightningLinkClick,
-            className: "slds-button slds-button_neutral",
-          },
-          "Details"
-        ),
-        h(
-          "a",
-          {
-            href: this.getUserPsetLink(user.Id),
-            target: linkTarget,
-            onClick: handleLightningLinkClick,
-            className: "slds-button slds-button_neutral",
-            title: "Show / assign user's permission sets",
-          },
-          "PSet"
-        ),
-        h(
-          "a",
-          {
-            href: this.getUserPsetGroupLink(user.Id),
-            target: linkTarget,
-            onClick: handleLightningLinkClick,
-            className: "slds-button slds-button_neutral",
-            title: "Show / assign user's permission set groups",
-          },
-          "PSetG"
-        ),
-        isOptionEnabled("reset-password", hideButtonsOption) && user.Id !== currentUserId
-          ? h(
-            "button",
+          "div",
+          {ref: "userButtons", className: "slds-button-group small-font"},
+          h(
+            "a",
             {
-              type: "button",
-              onClick: () => this.resetUserPassword(user),
+              href: this.getUserDetailLink(user.Id),
+              target: linkTarget,
+              onClick: handleLightningLinkClick,
               className: "slds-button slds-button_neutral",
-              title: "Reset Password",
-              disabled: this.state[`resetPasswordDisabled_${user.Id}`] || false,
             },
-            "Reset"
-          )
-          : null
+            "Details"
+          ),
+          h(
+            "a",
+            {
+              href: this.getUserPsetLink(user.Id),
+              target: linkTarget,
+              onClick: handleLightningLinkClick,
+              className: "slds-button slds-button_neutral",
+              title: "Show / assign user's permission sets",
+            },
+            "PSet"
+          ),
+          h(
+            "a",
+            {
+              href: this.getUserPsetGroupLink(user.Id),
+              target: linkTarget,
+              onClick: handleLightningLinkClick,
+              className: "slds-button slds-button_neutral",
+              title: "Show / assign user's permission set groups",
+            },
+            "PSetG"
+          ),
+          isOptionEnabled("reset-password", hideButtonsOption) && user.Id !== currentUserId
+            ? h(
+              "button",
+              {
+                type: "button",
+                onClick: () => this.resetUserPassword(user),
+                className: "slds-button slds-button_neutral",
+                title: "Reset Password",
+                disabled: this.state[`resetPasswordDisabled_${user.Id}`] || false,
+              },
+              "Reset"
+            )
+            : null
+        )
       ),
+      isOptionEnabled("user-console", hideButtonsOption)
+        ? h(
+          "div",
+          {
+            className:
+              "slds-button-group slds-grid slds-m-top_xx-small slds-m-horizontal_x-small small-font",
+            role: "group",
+          },
+          h(
+            "a",
+            {
+              href: this.getUserConsoleLink("clone", user.Id),
+              target: linkTarget,
+              className: "slds-col slds-button slds-button_neutral",
+              title: "Create new users with the same access as this user",
+            },
+            "Clone"
+          ),
+          h(
+            "a",
+            {
+              href: this.getUserConsoleLink("compare", user.Id),
+              target: linkTarget,
+              className: "slds-col slds-button slds-button_neutral",
+              title: "Compare this user's access with other users",
+            },
+            "Compare"
+          ),
+          h(
+            "a",
+            {
+              href: this.getUserConsoleLink("assign", user.Id),
+              target: linkTarget,
+              className: "slds-col slds-button slds-button_neutral",
+              title: "Add permission sets, groups, queues or licenses to this user",
+            },
+            "Add access"
+          )
+        )
+        : null,
       //TODO check for using icons instead of text https://www.lightningdesignsystem.com/components/button-groups/#Button-Icon-Group
       user.UserLogins?.records?.[0]?.IsFrozen
-        ? h("div", {className: "user-buttons center small-font slds-m-top_x-small"},
+        ? h("div", {className: "user-buttons center small-font slds-m-top_xx-small"},
           h("a", {
             href: "#",
             id: "unfreezeUser",
@@ -3955,7 +4029,7 @@ class UserDetails extends React.PureComponent {
           "div",
           {
             className:
-                "slds-button-group slds-m-top_x-small justify-center small-font",
+                "slds-button-group slds-grid slds-m-top_xx-small slds-m-horizontal_x-small small-font",
             role: "group",
           },
           h(
@@ -3970,7 +4044,7 @@ class UserDetails extends React.PureComponent {
                 }
                 this.enableDebugLog();
               },
-              className: "slds-button slds-button_neutral",
+              className: "slds-col slds-button slds-button_neutral",
               disabled: this.state[`enableDebugLogDisabled_${user.Id}`] || false,
               title: this.state[`enableDebugLogEnabled_${user.Id}`] ? "Logs enabled" : "Enable user debug log",
             },
@@ -3988,7 +4062,7 @@ class UserDetails extends React.PureComponent {
                 }
                 this.enableDebugMode(user);
               },
-              className: "slds-button slds-button_neutral",
+              className: "slds-col slds-button slds-button_neutral",
               disabled: this.state[`enableDebugModeDisabled_${user.Id}`] || false,
               title: (() => {
                 const currentDebugMode = this.state[`userDebugMode_${user.Id}`] !== undefined
@@ -4010,40 +4084,43 @@ class UserDetails extends React.PureComponent {
       this.doSupportLoginAs(user)
         ? h(
           "div",
-          {
-            className:
-                "slds-button-group slds-m-top_x-small justify-center small-font",
-            role: "group",
-          },
+          {className: "slds-grid justify-center slds-m-top_xx-small"},
           h(
-            "a",
+            "div",
             {
-              href: this.getLoginAsLink(user.Id),
-              target: linkTarget,
-              className: "slds-button slds-button_neutral",
+              className: "slds-button-group small-font",
+              role: "group",
             },
-            "LoginAs"
-          ),
-          h(
-            "a",
-            {
-              onClick: () => this.loginAsInIncognito(user.Id),
-              target: linkTarget,
-              className: "slds-button slds-button_neutral",
-            },
-            "Incognito"
-          ),
-          this.canLoginAsPortal(user)
-            ? h(
+            h(
               "a",
               {
-                href: this.getLoginAsPortalLink(user),
+                href: this.getLoginAsLink(user.Id),
                 target: linkTarget,
                 className: "slds-button slds-button_neutral",
               },
-              "Portal"
-            )
-            : null
+              "LoginAs"
+            ),
+            h(
+              "a",
+              {
+                onClick: () => this.loginAsInIncognito(user.Id),
+                target: linkTarget,
+                className: "slds-button slds-button_neutral",
+              },
+              "Incognito"
+            ),
+            this.canLoginAsPortal(user)
+              ? h(
+                "a",
+                {
+                  href: this.getLoginAsPortalLink(user),
+                  target: linkTarget,
+                  className: "slds-button slds-button_neutral",
+                },
+                "Portal"
+              )
+              : null
+          )
         )
         : null
     );

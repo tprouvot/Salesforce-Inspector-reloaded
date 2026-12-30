@@ -84,7 +84,8 @@
     "options.html",
     "event-monitor.html",
     "flow-scanner.html",
-    "object-scanner.html"
+    "object-scanner.html",
+    "user-console.html"
   ],
   "incognito": "spanning",
   "manifest_version": 2

@@ -14,7 +14,7 @@ function isInResizeCorner(listbox, clientX, clientY, target) {
   return clientX >= rect.right - RESIZE_CORNER_PX && clientY >= rect.bottom - RESIZE_CORNER_PX;
 }
 
-export class SldsCombobox extends React.Component {
+export class SearchCombobox extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
@@ -488,7 +488,7 @@ export class QueryToolbar extends React.Component {
             )
           )
         ),
-        h(SldsCombobox, {
+        h(SearchCombobox, {
           id: "query-search",
           className: "sfir-query-search",
           sourceKey: source.id,

@@ -4,7 +4,7 @@ import {getLinkTarget, nullToEmptyString, isOptionEnabled, PromptTemplate, Const
 /* global initButton */
 import {Enumerable, DescribeInfo, initScrollTable, s} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
-import {QueryToolbar} from "./components/SldsCombobox.js";
+import {QueryToolbar} from "./components/SearchCombobox.js";
 import {SaveQueryFlow, ToastController} from "./query-save-flow.js";
 import {dropdownEntries, isGraphqlQuery, queryLanguage, renderHighlightedText, renderQueryItem, splitSavedQuery} from "./query-search-utils.js";
 

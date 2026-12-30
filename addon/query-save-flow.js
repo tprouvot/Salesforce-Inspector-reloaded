@@ -1,5 +1,5 @@
 /* global React */
-import {SaveQueryModal} from "./components/SldsCombobox.js";
+import {SaveQueryModal} from "./components/SearchCombobox.js";
 import Toast from "./components/Toast.js";
 
 let h = React.createElement;

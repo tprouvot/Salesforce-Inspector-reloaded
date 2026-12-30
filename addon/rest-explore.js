@@ -3,7 +3,8 @@ import {sfConn, apiVersion} from "./inspector.js";
 /* global initButton */
 import {initScrollTable} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
-import {QueryToolbar} from "./components/SldsCombobox.js";
+import {Combobox} from "./components/Combobox.js";
+import {QueryToolbar} from "./components/SearchCombobox.js";
 import {SaveQueryFlow, ToastController} from "./query-save-flow.js";
 import {renderRestItem, restDropdownEntries} from "./query-search-utils.js";
 import {UserInfoModel, createSpinForMethod, createChangeGuard, copyToClipboard, isOptionEnabled, StorageHistory, formatXml} from "./utils.js";
@@ -427,9 +428,9 @@ class App extends React.Component {
     model.responseCounter++;
     model.didUpdate();
   }
-  onSelectQueryMethod(e) {
+  onSelectQueryMethod(val) {
     let {model} = this.props;
-    model.request.method = e.target.value;
+    model.request.method = val;
     this.canSendRequest();
     model.didUpdate();
   }
@@ -596,19 +597,18 @@ class App extends React.Component {
             h("div", {className: "slds-card__body slds-card__body_inner"},
               h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
                 h("div", {className: "slds-size_1-of-12 slds-p-right_xx-small"},
-                  h("div", {className: "slds-form-element"},
-                    h("div", {className: "slds-form-element__control"},
-                      h("div", {className: "slds-select_container"},
-                        h("select", {className: "slds-select", value: model.request.method, onChange: this.onSelectQueryMethod},
-                          h("option", {key: "get", value: "GET"}, "GET"),
-                          h("option", {key: "post", value: "POST"}, "POST"),
-                          h("option", {key: "put", value: "PUT"}, "PUT"),
-                          h("option", {key: "patch", value: "PATCH"}, "PATCH"),
-                          h("option", {key: "delete", value: "DELETE"}, "DELETE")
-                        )
-                      )
-                    )
-                  )
+                  h(Combobox, {
+                    id: "sfir-rest-method",
+                    value: model.request.method,
+                    options: [
+                      {value: "GET", label: "GET"},
+                      {value: "POST", label: "POST"},
+                      {value: "PUT", label: "PUT"},
+                      {value: "PATCH", label: "PATCH"},
+                      {value: "DELETE", label: "DELETE"}
+                    ],
+                    onChange: this.onSelectQueryMethod
+                  })
                 ),
                 h("div", {className: "slds-col sfir-full-width slds-p-horizontal_xx-small"},
                   h("input", {ref: "endpoint", className: "slds-input", type: "default", placeholder: "/services/data/v" + apiVersion, onChange: this.onSetEndpoint})

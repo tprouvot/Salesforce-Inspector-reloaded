@@ -488,6 +488,18 @@ export function copyToClipboard(value) {
   }
 }
 
+// Read text from the clipboard, returning "" silently if permission is denied or unsupported.
+export async function readFromClipboard() {
+  try {
+    if (!navigator.clipboard?.readText) {
+      return "";
+    }
+    return await navigator.clipboard.readText();
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Generates a URL for the Flow Compare page in Salesforce Flow Builder.
  * @param {string} sfHost - The Salesforce host URL (e.g., "myorg.lightning.force.com").

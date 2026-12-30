@@ -4,7 +4,7 @@ import {sfConn, apiVersion} from "./inspector.js";
 import {csvParse} from "./csv-parse.js";
 import {DescribeInfo, initScrollTable} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
-import {UserInfoModel, createSpinForMethod, copyToClipboard, getSobjectsList, Constants, applyProductionStyling, downloadCsvFile} from "./utils.js";
+import {UserInfoModel, createSpinForMethod, copyToClipboard, readFromClipboard, getSobjectsList, Constants, applyProductionStyling, downloadCsvFile} from "./utils.js";
 
 const allApis = [
   {value: "Enterprise", label: "Enterprise (default)"},
@@ -1060,10 +1060,10 @@ class App extends React.Component {
   }
   onClipboardPasteClick(e) {
     e.preventDefault();
-    navigator.clipboard.readText().then(text => {
-      this.onDataPaste({clipboardData: {getData: () => text}});
-    }, () => {
-      // Clipboard read failed (permission denied or not supported); nothing to paste.
+    readFromClipboard().then(text => {
+      if (text) {
+        this.onDataPaste({clipboardData: {getData: () => text}});
+      }
     });
   }
   onExternalIdChange(e) {

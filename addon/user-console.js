@@ -4,7 +4,7 @@ import {sfConn, apiVersion} from "./inspector.js";
 import {PageHeader} from "./components/PageHeader.js";
 import ConfirmModal from "./components/ConfirmModal.js";
 import Toast from "./components/Toast.js";
-import {UserInfoModel, applyProductionStyling, isProductionOrg, downloadCsvFile} from "./utils.js";
+import {UserInfoModel, applyProductionStyling, isProductionOrg, downloadCsvFile, readFromClipboard} from "./utils.js";
 
 const h = React.createElement;
 
@@ -2643,6 +2643,20 @@ class UserTargets extends React.Component {
     }
   }
 
+  async togglePaste() {
+    if (this.state.pasteOpen) {
+      this.setState({pasteOpen: false});
+      return;
+    }
+    this.setState({pasteOpen: true});
+    if (!this.state.pasteText.trim()) {
+      const text = await readFromClipboard();
+      if (text) {
+        this.setState(s => s.pasteOpen && !s.pasteText.trim() ? {pasteText: text} : {});
+      }
+    }
+  }
+
   render() {
     const {users, onAdd, onRemove, onClear, title = "Users", idPrefix, sfHost, max, emptyText, extraColumns = [], renderHeaderCell, actions} = this.props;
     const {pasteOpen, pasteText, resolving, missing} = this.state;
@@ -2652,7 +2666,7 @@ class UserTargets extends React.Component {
       title: users.length ? `${title} (${users.length})` : title,
       actions: h("div", {className: "slds-button-group-row"},
         actions || null,
-        h("div", {className: "slds-button-group-item"}, h(Button, {label: pasteOpen ? "Cancel paste" : "Paste list", icon: "paste", onClick: () => this.setState({pasteOpen: !pasteOpen}), disabled: full})),
+        h("div", {className: "slds-button-group-item"}, h(Button, {label: pasteOpen ? "Cancel" : "Paste list", icon: pasteOpen ? "close" : "paste", onClick: () => this.togglePaste(), disabled: full})),
         users.length ? h("div", {className: "slds-button-group-item"}, h(Button, {label: "Clear", onClick: onClear})) : null
       )
     },
@@ -3426,6 +3440,16 @@ class NewUsersTab extends React.Component {
     );
   }
 
+  async openPasteModal() {
+    this.setState({pasteOpen: true});
+    if (!this.state.pasteText.trim()) {
+      const text = await readFromClipboard();
+      if (text) {
+        this.setState(s => s.pasteOpen && !s.pasteText.trim() ? {pasteText: text} : {});
+      }
+    }
+  }
+
   renderRows() {
     const {rows, usernameFromEmail, usernameSuffix, validation} = this.state;
     const rowErrors = validation?.rowErrors || {};
@@ -3435,7 +3459,7 @@ class NewUsersTab extends React.Component {
       actions: h("div", {className: "slds-button-group-row"},
         h("div", {className: "slds-button-group-item"}, h(Button, {label: "Add row", icon: "add", onClick: () => this.setState(s => ({rows: [...s.rows, newRow()]}))})),
         h("div", {className: "slds-button-group-item"}, h(Button, {label: "Add column", icon: "add", onClick: () => this.setState({addColumnOpen: true})})),
-        h("div", {className: "slds-button-group-item"}, h(Button, {label: "Paste rows", icon: "paste", onClick: () => this.setState({pasteOpen: true})})),
+        h("div", {className: "slds-button-group-item"}, h(Button, {label: "Paste rows", icon: "paste", onClick: () => this.openPasteModal()})),
         h("div", {className: "slds-button-group-item"}, h(Button, {label: "Clear", onClick: () => this.setState({rows: [newRow()], validation: null})}))
       )
     },

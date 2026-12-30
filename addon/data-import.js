@@ -4,7 +4,7 @@ import {sfConn, apiVersion} from "./inspector.js";
 import {csvParse} from "./csv-parse.js";
 import {DescribeInfo, initScrollTable} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
-import {UserInfoModel, createSpinForMethod, copyToClipboard, getSobjectsList, Constants, applyProductionStyling, downloadCsvFile, BulkJobStore, BULK_STATE, BULK_MAX_UPLOAD_BYTES, isBulkJobTerminal, utf8ByteLength} from "./utils.js";
+import {UserInfoModel, createSpinForMethod, copyToClipboard, getSobjectsList, Constants, applyProductionStyling, downloadCsvFile, BulkJobStore, BULK_STATE, BULK_MAX_UPLOAD_BYTES, isBulkJobTerminal, utf8ByteLength, formatDurationMs} from "./utils.js";
 
 const allApis = [
   {value: "Enterprise", label: "Enterprise (default)"},
@@ -63,6 +63,8 @@ export class Model {
     this.bulkJobStore = new BulkJobStore(`${this.sfHost}_bulkImportJob`, {historyMax: this.bulkJobHistoryMax()});
     this.bulkJob = this.bulkJobStore.get();
     this.bulkPollTimer = null;
+    this.bulkPollInFlight = false;
+    this.bulkSubmittingChunk = false;
     this.bulkPollFailures = 0;
     // Held in memory; too large for localStorage, so multi-chunk uploads cannot survive reloads
     this.bulkPendingChunks = null;
@@ -775,7 +777,11 @@ export class Model {
     if (!job || isBulkJobTerminal(job.state)) {
       this.isBulkImportWorking = false;
       this.stopBulkPolling();
-    } else if (!this.bulkPollTimer) {
+    } else if (job.submittingChunk != null) {
+      // Another tab is currently uploading the next chunk; wait for its storage update
+      this.isBulkImportWorking = true;
+      this.stopBulkPolling();
+    } else if (!this.bulkPollTimer && !this.bulkSubmittingChunk) {
       this.isBulkImportWorking = true;
       this.startBulkPolling();
     }
@@ -858,11 +864,15 @@ export class Model {
 
   // Create a job for one chunk, upload it, and close the upload
   submitBulkChunk(chunkIndex) {
+    if (this.bulkSubmittingChunk) {
+      return;
+    }
     const csv = this.bulkPendingChunks && this.bulkPendingChunks[chunkIndex];
     if (csv == null) {
       this.finishBulkImport(BULK_STATE.FAILED, `The page was reloaded before chunk ${chunkIndex + 1} of ${this.bulkJob.chunkCount} was submitted. Re-run the import for the rows that were not processed.`);
       return;
     }
+    this.bulkSubmittingChunk = true;
     const body = {
       object: this.bulkJob.object,
       operation: this.bulkJob.operation,
@@ -884,6 +894,7 @@ export class Model {
         method: "PATCH",
         body: {state: BULK_STATE.UPLOAD_COMPLETE}
       })).then(() => {
+        this.bulkSubmittingChunk = false;
         const jobIds = [...this.bulkJob.jobIds, created.id];
         this.bulkJob = this.bulkJobStore.set({
           ...this.bulkJob,
@@ -891,6 +902,7 @@ export class Model {
           currentJobId: created.id,
           jobIds,
           chunkIndex,
+          submittingChunk: null,
           state: BULK_STATE.UPLOAD_COMPLETE
         });
         this.startBulkPolling();
@@ -903,6 +915,7 @@ export class Model {
       }))
       .catch(error => {
         console.error(error);
+        this.bulkSubmittingChunk = false;
         this.finishBulkImport(BULK_STATE.FAILED, "Could not submit bulk job: " + error.message);
         this.didUpdate();
       }));
@@ -914,44 +927,72 @@ export class Model {
       this.stopBulkPolling();
       return;
     }
-    this.bulkRest(this.bulkIngestEndpoint(`/${job.currentJobId}`, job.apiVersion)).then(res => {
+    if (this.bulkPollInFlight || this.bulkSubmittingChunk || job.submittingChunk != null) {
+      return;
+    }
+    const polledJobId = job.currentJobId;
+    this.bulkPollInFlight = true;
+    this.bulkRest(this.bulkIngestEndpoint(`/${polledJobId}`, job.apiVersion)).then(res => {
+      this.bulkPollInFlight = false;
+      // Ignore stale responses if the active chunk changed or job already finished while in flight
+      if (!this.bulkJob || this.bulkJob.currentJobId !== polledJobId || this.bulkSubmittingChunk || isBulkJobTerminal(this.bulkJob.state)) {
+        return;
+      }
       this.bulkPollFailures = 0;
       const processed = +res.numberRecordsProcessed || 0;
       const failed = +res.numberRecordsFailed || 0;
+      const processingTime = res.totalProcessingTime != null ? +res.totalProcessingTime : null;
+      // Key counts by job ID to overwrite (not add) on overlapping poll ticks
+      const chunkResults = {...(this.bulkJob.chunkResults || {}), [polledJobId]: {processed, failed, processingTime}};
+      const chunkValues = Object.values(chunkResults);
+      const recordsProcessed = chunkValues.reduce((sum, r) => sum + r.processed, 0);
+      const recordsFailed = chunkValues.reduce((sum, r) => sum + r.failed, 0);
+      const totalProcessingTime = chunkValues.some(r => r.processingTime != null)
+        ? chunkValues.reduce((sum, r) => sum + (r.processingTime || 0), 0)
+        : null;
       if (!isBulkJobTerminal(res.state)) {
-        this.bulkJob = this.bulkJobStore.set({...job, state: res.state, errorMessage: res.errorMessage || null});
+        this.bulkJob = this.bulkJobStore.set({...this.bulkJob, chunkResults, recordsProcessed, recordsFailed, totalProcessingTime, state: res.state, errorMessage: res.errorMessage || null});
         this.didUpdate();
         return;
       }
 
       this.stopBulkPolling();
-      // Key counts by job ID to overwrite (not add) on overlapping poll ticks
-      const chunkResults = {...(job.chunkResults || {}), [job.currentJobId]: {processed, failed}};
-      const recordsProcessed = Object.values(chunkResults).reduce((sum, r) => sum + r.processed, 0);
-      const recordsFailed = Object.values(chunkResults).reduce((sum, r) => sum + r.failed, 0);
-      const moreChunks = job.chunkIndex + 1 < job.chunkCount;
+      const moreChunks = this.bulkJob.chunkIndex + 1 < this.bulkJob.chunkCount;
 
       if (res.state === BULK_STATE.JOB_COMPLETE && moreChunks) {
-        this.bulkJob = this.bulkJobStore.set({...job, chunkResults, recordsProcessed, recordsFailed, state: BULK_STATE.IN_PROGRESS});
-        this.submitBulkChunk(job.chunkIndex + 1);
+        const nextChunk = this.bulkJob.chunkIndex + 1;
+        // Guard against duplicate submissions from secondary tabs or reloaded pages
+        if (this.bulkJob.submittingChunk != null) {
+          return;
+        }
+        if (!this.bulkPendingChunks || this.bulkPendingChunks[nextChunk] == null) {
+          this.bulkMessage = `Chunk ${this.bulkJob.chunkIndex + 1} of ${this.bulkJob.chunkCount} completed. Keep the original tab open to submit chunk ${nextChunk + 1}, or dismiss and re-run the import for the remaining rows if it was closed.`;
+          this.didUpdate();
+          return;
+        }
+        this.bulkJob = this.bulkJobStore.set({...this.bulkJob, chunkResults, recordsProcessed, recordsFailed, totalProcessingTime, submittingChunk: nextChunk, state: BULK_STATE.IN_PROGRESS});
+        this.submitBulkChunk(nextChunk);
         this.didUpdate();
         return;
       }
 
       this.bulkJob = this.bulkJobStore.set({
-        ...job,
+        ...this.bulkJob,
         state: res.state,
         chunkResults,
         recordsProcessed,
         recordsFailed,
+        totalProcessingTime,
+        submittingChunk: null,
         // Surface Salesforce-provided error messages (e.g., if aborted by an admin)
-        errorMessage: res.errorMessage || (moreChunks ? `Stopped after chunk ${job.chunkIndex + 1} of ${job.chunkCount}. The remaining rows were not submitted.` : null),
+        errorMessage: res.errorMessage || (moreChunks ? `Stopped after chunk ${this.bulkJob.chunkIndex + 1} of ${this.bulkJob.chunkCount}. The remaining rows were not submitted.` : null),
         completedAt: new Date().toISOString()
       });
       this.isBulkImportWorking = false;
       this.bulkPendingChunks = null;
       this.didUpdate();
     }).catch(error => {
+      this.bulkPollInFlight = false;
       console.error(error);
       this.bulkPollFailures++;
       this.bulkError = "Could not read bulk job status: " + error.message;
@@ -967,12 +1008,15 @@ export class Model {
 
   finishBulkImport(state, errorMessage) {
     this.stopBulkPolling();
+    this.bulkPollInFlight = false;
+    this.bulkSubmittingChunk = false;
     this.isBulkImportWorking = false;
     this.bulkPendingChunks = null;
     if (this.bulkJob) {
+      const updated = {...this.bulkJob, state, errorMessage, submittingChunk: null, completedAt: new Date().toISOString()};
       this.bulkJob = this.bulkJob.jobId
-        ? this.bulkJobStore.set({...this.bulkJob, state, errorMessage, completedAt: new Date().toISOString()})
-        : {...this.bulkJob, state, errorMessage, completedAt: new Date().toISOString()};
+        ? this.bulkJobStore.set(updated)
+        : updated;
     }
   }
 
@@ -1047,6 +1091,8 @@ export class Model {
 
   dismissBulkJob() {
     this.stopBulkPolling();
+    this.bulkPollInFlight = false;
+    this.bulkSubmittingChunk = false;
     this.bulkJobStore.clear();
     this.bulkJob = null;
     this.bulkMessage = null;
@@ -1710,6 +1756,10 @@ export class App extends React.Component {
   }
   onDismissBulkJob() {
     let {model} = this.props;
+    if (model.bulkJob && !isBulkJobTerminal(model.bulkJob.state)) {
+      this.setState({bulkPanelOpen: false});
+      return;
+    }
     model.dismissBulkJob();
     this.setState({bulkPanelOpen: false});
     model.didUpdate();
@@ -1820,7 +1870,9 @@ export class App extends React.Component {
           const entryFailed = entry.state === BULK_STATE.FAILED || entry.state === BULK_STATE.ABORTED;
           const entrySucceeded = Math.max(0, (entry.recordsProcessed || 0) - (entry.recordsFailed || 0));
           const entryTheme = entryComplete ? (entry.recordsFailed > 0 ? "warning" : "success") : entryFailed ? "error" : "warning";
-          const entryElapsed = entry.completedAt ? model.bulkElapsed(entry) : "";
+          const entryElapsed = entry.totalProcessingTime != null
+            ? formatDurationMs(entry.totalProcessingTime)
+            : (entry.completedAt ? model.bulkElapsed(entry) : "");
           const sep = key => h("span", {key, className: "slds-m-horizontal_x-small slds-text-color_weak"}, "\u00b7");
           return h("li", {key: entry.jobId, className: "slds-item slds-text-body_small sfir-bulk-history-item"},
             h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
@@ -1890,7 +1942,7 @@ export class App extends React.Component {
       onClick: this.onDismissBulkJob,
       title: complete || failed
         ? "Stop tracking this job. Does not delete it in Salesforce"
-        : "Stop tracking this job here. It keeps running in Salesforce"
+        : "Hide this panel. The job keeps running and stays tracked"
     }, "Dismiss");
 
     const titleBar = h("div", {className: "slds-grid slds-grid_vertical-align-center"},
@@ -1970,6 +2022,7 @@ export class App extends React.Component {
         field("Job ID", job.currentJobId || job.jobId || "-"),
         field("Submitted", new Date(job.submittedAt).toLocaleString()),
         field("Elapsed", model.bulkElapsed()),
+        field("Processing", job.totalProcessingTime != null ? formatDurationMs(job.totalProcessingTime) : "-"),
         field("Uploaded", (job.totalRecords || 0).toLocaleString()),
         field("Processed", (job.recordsProcessed || 0).toLocaleString()),
         field("Failed", (job.recordsFailed || 0).toLocaleString())

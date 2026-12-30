@@ -186,6 +186,25 @@ export function utf8ByteLength(str) {
 }
 
 /**
+ * Formats a duration in milliseconds as ms / s / m / h.
+ * @param {number} ms
+ * @returns {string}
+ */
+export function formatDurationMs(ms) {
+  if (ms < 1000) {
+    return `${ms.toFixed(1)}ms`;
+  }
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) {
+    return `${(ms / 1000).toFixed(1)}s`;
+  }
+  if (seconds < 3600) {
+    return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+  }
+  return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ${seconds % 60}s`;
+}
+
+/**
  * Persists state for an active Bulk API 2.0 job and a history of recent jobs.
  * Scoped per org via domain-prefixed localStorage keys. Synchronizes state 
  * across multiple tabs using the 'storage' event.

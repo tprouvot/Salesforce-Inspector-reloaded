@@ -1,6 +1,6 @@
 /* global React ReactDOM */
 import {sfConn, apiVersion} from "./inspector.js";
-import {getLinkTarget, nullToEmptyString, isOptionEnabled, PromptTemplate, Constants, UserInfoModel, createSpinForMethod, createChangeGuard, copyToClipboard, downloadCsvFile, StorageHistory, BulkJobStore, BULK_STATE, isBulkJobTerminal} from "./utils.js";
+import {getLinkTarget, nullToEmptyString, isOptionEnabled, PromptTemplate, Constants, UserInfoModel, createSpinForMethod, createChangeGuard, copyToClipboard, downloadCsvFile, StorageHistory, BulkJobStore, BULK_STATE, isBulkJobTerminal, formatDurationMs} from "./utils.js";
 /* global initButton */
 import {Enumerable, DescribeInfo, initScrollTable, s} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
@@ -295,19 +295,6 @@ class Model {
     this.performancePoints.push(perfPoint);
     this.totalTime = now - this.startTime;
   }
-  formatDuration(ms) {
-    if (ms < 1000) {
-      return `${ms.toFixed(1)}ms`;
-    }
-    const seconds = Math.round(ms / 1000);
-    if (seconds < 60) {
-      return `${(ms / 1000).toFixed(1)}s`;
-    }
-    if (seconds < 3600) {
-      return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-    }
-    return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m ${seconds % 60}s`;
-  }
   perfStatus() {
     if (!this.displayPerformance || !this.startTime || this.performancePoints.length === 0) {
       return null;
@@ -319,13 +306,13 @@ class Model {
       const avgTime = this.performancePoints.reduce((a, b) => a + b, 0) / batches;
       const maxTime = Math.max(...this.performancePoints);
       const minTime = Math.min(...this.performancePoints);
-      const avg = `Avg ${this.formatDuration(avgTime)}`;
-      const max = `Max ${this.formatDuration(maxTime)}`;
-      const min = `Min ${this.formatDuration(minTime)}`;
+      const avg = `Avg ${formatDurationMs(avgTime)}`;
+      const max = `Max ${formatDurationMs(maxTime)}`;
+      const min = `Min ${formatDurationMs(minTime)}`;
       batchStats = `Batch Performance: ${avg}, ${min}, ${max}`;
       batchCount = `${batches} Batches / `;
     }
-    return {text: `${batchCount}${this.formatDuration(this.totalTime)}`, batchStats};
+    return {text: `${batchCount}${formatDurationMs(this.totalTime)}`, batchStats};
   }
   selectSavedEntry() {
     if (this.selectedSavedEntry != null) {
@@ -1273,7 +1260,10 @@ class Model {
         ...job,
         state: res.state,
         object: res.object || job.object,
-        recordCount: res.numberRecordsProcessed != null ? res.numberRecordsProcessed : job.recordCount,
+        recordCount: res.numberRecordsProcessed != null && (terminal || res.numberRecordsProcessed > 0)
+          ? res.numberRecordsProcessed
+          : job.recordCount,
+        totalProcessingTime: res.totalProcessingTime != null ? +res.totalProcessingTime : job.totalProcessingTime,
         // Surface Salesforce-provided error messages (e.g., if aborted by an admin)
         errorMessage: res.errorMessage || null,
         completedAt: terminal ? new Date().toISOString() : null
@@ -1906,6 +1896,10 @@ class App extends React.Component {
   }
   onDismissBulkJob() {
     let {model} = this.props;
+    if (model.bulkJob && !isBulkJobTerminal(model.bulkJob.state)) {
+      this.setState({bulkPanelOpen: false});
+      return;
+    }
     model.dismissBulkJob();
     this.setState({bulkPanelOpen: false});
     model.didUpdate();
@@ -2351,7 +2345,9 @@ class App extends React.Component {
           const entryComplete = entry.state === BULK_STATE.JOB_COMPLETE;
           const entryFailed = entry.state === BULK_STATE.FAILED || entry.state === BULK_STATE.ABORTED;
           const entryTheme = entryComplete ? "success" : entryFailed ? "error" : "warning";
-          const entryElapsed = entry.completedAt ? model.bulkElapsed(entry) : "";
+          const entryElapsed = entry.totalProcessingTime != null
+            ? formatDurationMs(entry.totalProcessingTime)
+            : (entry.completedAt ? model.bulkElapsed(entry) : "");
           const sep = key => h("span", {key, className: "slds-m-horizontal_x-small slds-text-color_weak"}, "\u00b7");
           return h("li", {key: entry.jobId, className: "slds-item slds-text-body_small sfir-bulk-history-item"},
             h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
@@ -2407,7 +2403,7 @@ class App extends React.Component {
       onClick: this.onDismissBulkJob,
       title: complete || failed
         ? "Stop tracking this job. Does not delete it in Salesforce"
-        : "Stop tracking this job here. It keeps running in Salesforce"
+        : "Hide this panel. The job keeps running and stays tracked"
     }, "Dismiss");
 
     const titleBar = h("div", {className: "slds-grid slds-grid_vertical-align-center"},
@@ -2475,6 +2471,7 @@ class App extends React.Component {
         field("Job ID", job.jobId),
         field("Submitted", new Date(job.submittedAt).toLocaleString()),
         field("Elapsed", model.bulkElapsed()),
+        field("Processing", job.totalProcessingTime != null ? formatDurationMs(job.totalProcessingTime) : "-"),
         field("Records", job.recordCount != null ? job.recordCount.toLocaleString() : "-")
       ),
       job.query ? h("p", {className: "slds-text-body_small slds-text-color_weak slds-truncate slds-m-top_xx-small", title: job.query}, job.query) : null,

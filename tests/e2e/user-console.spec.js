@@ -17,8 +17,18 @@ const ID = {
 // ── Mock org ──────────────────────────────────────────────────────────────────
 
 const field = (name, label, extra = {}) => ({
-  name, label, type: "string", createable: true, nillable: true, defaultedOnCreate: false, unique: false,
-  externalId: false, calculated: false, custom: name.endsWith("__c"), picklistValues: [], restrictedPicklist: false,
+  name,
+  label,
+  type: "string",
+  createable: true,
+  nillable: true,
+  defaultedOnCreate: false,
+  unique: false,
+  externalId: false,
+  calculated: false,
+  custom: name.endsWith("__c"),
+  picklistValues: [],
+  restrictedPicklist: false,
   ...extra
 });
 const picklist = values => ({type: "picklist", picklistValues: values.map(value => ({active: true, value, label: value}))});
@@ -73,14 +83,33 @@ const GROUPS = [
 
 function mockUser(id, firstName, lastName, extra = {}) {
   return {
-    Id: id, Name: `${firstName} ${lastName}`, FirstName: firstName, LastName: lastName,
-    Username: `${firstName}.${lastName}@example.com`.toLowerCase(), Email: `${firstName}.${lastName}@example.com`.toLowerCase(),
-    Alias: (firstName[0] + lastName).toLowerCase().slice(0, 8), CommunityNickname: firstName.toLowerCase(),
-    IsActive: true, UserType: "Standard", ProfileId: ID.profile, Profile: {Name: "Standard User", UserLicenseId: ID.license},
-    UserRoleId: ID.role, UserRole: {Name: "CEO"}, ManagerId: null, Manager: null, LastLoginDate: "2026-12-01T10:00:00.000+0000",
-    TimeZoneSidKey: "Europe/Paris", LocaleSidKey: "en_US", LanguageLocaleKey: "en_US", EmailEncodingKey: "UTF-8",
-    UserPermissionsMarketingUser: false, UserPreferencesReceiveNoNotificationsAsApprover: false,
-    UserPreferencesReceiveNotificationsAsDelegatedApprover: false, Business_Unit__c: null, Title: null, Department: null,
+    Id: id,
+    Name: `${firstName} ${lastName}`,
+    FirstName: firstName,
+    LastName: lastName,
+    Username: `${firstName}.${lastName}@example.com`.toLowerCase(),
+    Email: `${firstName}.${lastName}@example.com`.toLowerCase(),
+    Alias: (firstName[0] + lastName).toLowerCase().slice(0, 8),
+    CommunityNickname: firstName.toLowerCase(),
+    IsActive: true,
+    UserType: "Standard",
+    ProfileId: ID.profile,
+    Profile: {Name: "Standard User", UserLicenseId: ID.license},
+    UserRoleId: ID.role,
+    UserRole: {Name: "CEO"},
+    ManagerId: null,
+    Manager: null,
+    LastLoginDate: "2026-12-01T10:00:00.000+0000",
+    TimeZoneSidKey: "Europe/Paris",
+    LocaleSidKey: "en_US",
+    LanguageLocaleKey: "en_US",
+    EmailEncodingKey: "UTF-8",
+    UserPermissionsMarketingUser: false,
+    UserPreferencesReceiveNoNotificationsAsApprover: false,
+    UserPreferencesReceiveNotificationsAsDelegatedApprover: false,
+    Business_Unit__c: null,
+    Title: null,
+    Department: null,
     ...extra
   };
 }
@@ -90,7 +119,9 @@ function createMockOrg() {
   return {
     users: [
       mockUser(ID.ada, "Ada", "Lovelace", {
-        Title: "Analyst", Business_Unit__c: "EMEA", UserPermissionsMarketingUser: true,
+        Title: "Analyst",
+        Business_Unit__c: "EMEA",
+        UserPermissionsMarketingUser: true,
         UserPreferencesReceiveNotificationsAsDelegatedApprover: true
       }),
       mockUser(ID.bob, "Bob", "Builder")
@@ -257,13 +288,15 @@ async function handleSoap(org, route) {
     const id = newId(org, "005");
     org.users.push({...mockUser(id, value("FirstName") || "New", value("LastName")), Username: value("Username"), Id: id});
     org.writes.push({api: "soap", operation: "create", body});
-    await route.fulfill({status: 200, contentType: "text/xml",
+    await route.fulfill({status: 200,
+      contentType: "text/xml",
       body: soapEnvelope(`<createResponse><result><id>${id}</id><success>true</success></result></createResponse>`)});
     return true;
   }
   if (/<resetPassword>/.test(body)) {
     org.writes.push({api: "soap", operation: "resetPassword", body});
-    await route.fulfill({status: 200, contentType: "text/xml",
+    await route.fulfill({status: 200,
+      contentType: "text/xml",
       body: soapEnvelope("<resetPasswordResponse><result><password>Temp-Password-1</password></result></resetPasswordResponse>")});
     return true;
   }

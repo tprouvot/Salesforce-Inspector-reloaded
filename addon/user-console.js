@@ -19,33 +19,57 @@ const CHUNK_DML = 200; // sObject Collections limit
 
 const CATEGORIES = {
   ps: {
-    key: "ps", label: "Permission sets", singular: "permission set",
-    sobject: "PermissionSetAssignment", userField: "AssigneeId", itemField: "PermissionSetId",
+    key: "ps",
+    label: "Permission sets",
+    singular: "permission set",
+    sobject: "PermissionSetAssignment",
+    userField: "AssigneeId",
+    itemField: "PermissionSetId",
     where: "PermissionSetGroupId = null AND PermissionSet.IsOwnedByProfile = false"
   },
   psg: {
-    key: "psg", label: "Permission set groups", singular: "permission set group",
-    sobject: "PermissionSetAssignment", userField: "AssigneeId", itemField: "PermissionSetGroupId",
+    key: "psg",
+    label: "Permission set groups",
+    singular: "permission set group",
+    sobject: "PermissionSetAssignment",
+    userField: "AssigneeId",
+    itemField: "PermissionSetGroupId",
     where: "PermissionSetGroupId != null"
   },
   psl: {
-    key: "psl", label: "Permission set licenses", singular: "permission set license",
-    sobject: "PermissionSetLicenseAssign", userField: "AssigneeId", itemField: "PermissionSetLicenseId",
+    key: "psl",
+    label: "Permission set licenses",
+    singular: "permission set license",
+    sobject: "PermissionSetLicenseAssign",
+    userField: "AssigneeId",
+    itemField: "PermissionSetLicenseId",
     where: null
   },
   group: {
-    key: "group", label: "Public groups", singular: "public group",
-    sobject: "GroupMember", userField: "UserOrGroupId", itemField: "GroupId",
+    key: "group",
+    label: "Public groups",
+    singular: "public group",
+    sobject: "GroupMember",
+    userField: "UserOrGroupId",
+    itemField: "GroupId",
     where: "Group.Type = 'Regular'"
   },
   queue: {
-    key: "queue", label: "Queues", singular: "queue",
-    sobject: "GroupMember", userField: "UserOrGroupId", itemField: "GroupId",
+    key: "queue",
+    label: "Queues",
+    singular: "queue",
+    sobject: "GroupMember",
+    userField: "UserOrGroupId",
+    itemField: "GroupId",
     where: "Group.Type = 'Queue'"
   },
   pkg: {
-    key: "pkg", label: "Managed package licenses", singular: "package license",
-    sobject: "UserPackageLicense", userField: "UserId", itemField: "PackageLicenseId",
+    key: "pkg",
+    label: "Managed package licenses",
+    singular: "package license",
+    sobject: "UserPackageLicense",
+    userField: "UserId",
+    itemField: "PackageLicenseId",
     where: null
   }
 };
@@ -234,8 +258,15 @@ const DATA_LOADERS = {
 };
 
 const DATA_LABELS = {
-  profiles: "Profiles", roles: "Roles", userLicenses: "User licenses", psl: "Permission set licenses", ps: "Permission sets",
-  psg: "Permission set groups", group: "Groups and queues", pkg: "Package licenses", permissions: "Your permissions"
+  profiles: "Profiles",
+  roles: "Roles",
+  userLicenses: "User licenses",
+  psl: "Permission set licenses",
+  ps: "Permission sets",
+  psg: "Permission set groups",
+  group: "Groups and queues",
+  pkg: "Package licenses",
+  permissions: "Your permissions"
 };
 
 // Queues come from the same query as public groups.
@@ -474,7 +505,11 @@ function columnMeta(ref, name) {
   const items = [...ref[column.items].values()];
   const isDuplicate = item => items.some(o => o !== item && o.label === item.label);
   return {
-    name, label: name, type: "picklist", createable: true, loading: !isLoaded(ref, column.items) && !ref.errors[column.items],
+    name,
+    label: name,
+    type: "picklist",
+    createable: true,
+    loading: !isLoaded(ref, column.items) && !ref.errors[column.items],
     picklistValues: items.map(o => ({value: o.id, label: isDuplicate(o) ? `${o.label} (${o.sub})` : o.label, active: true}))
   };
 }
@@ -600,13 +635,17 @@ async function loadUsers(userIds, extraFields = []) {
 // Categories that live on the same object, read with one query when both are wanted.
 const MERGED_ASSIGNMENTS = [
   {
-    keys: ["ps", "psg"], sobject: "PermissionSetAssignment", userField: "AssigneeId",
+    keys: ["ps", "psg"],
+    sobject: "PermissionSetAssignment",
+    userField: "AssigneeId",
     fields: ["PermissionSetId", "PermissionSetGroupId"],
     where: "(PermissionSetGroupId != null OR PermissionSet.IsOwnedByProfile = false)",
     keyOf: r => r.PermissionSetGroupId ? "psg" : "ps"
   },
   {
-    keys: ["group", "queue"], sobject: "GroupMember", userField: "UserOrGroupId",
+    keys: ["group", "queue"],
+    sobject: "GroupMember",
+    userField: "UserOrGroupId",
     fields: ["GroupId", "Group.Type"],
     where: "Group.Type IN ('Regular', 'Queue')",
     keyOf: r => r.Group.Type === "Queue" ? "queue" : "group"
@@ -1725,15 +1764,30 @@ function deleteTemplate(sfHost, name) {
 }
 
 const HEADER_ALIASES = {
-  firstname: "FirstName", first: "FirstName", givenname: "FirstName",
-  lastname: "LastName", last: "LastName", surname: "LastName", familyname: "LastName",
-  email: "Email", emailaddress: "Email", mail: "Email",
-  username: "Username", login: "Username",
+  firstname: "FirstName",
+  first: "FirstName",
+  givenname: "FirstName",
+  lastname: "LastName",
+  last: "LastName",
+  surname: "LastName",
+  familyname: "LastName",
+  email: "Email",
+  emailaddress: "Email",
+  mail: "Email",
+  username: "Username",
+  login: "Username",
   alias: "Alias",
-  nickname: "CommunityNickname", communitynickname: "CommunityNickname",
-  "profile.name": "Profile.Name", profile: "Profile.Name", profilename: "Profile.Name",
-  "userrole.name": "UserRole.Name", role: "UserRole.Name", rolename: "UserRole.Name",
-  federationid: "FederationIdentifier", federationidentifier: "FederationIdentifier", ssoid: "FederationIdentifier"
+  nickname: "CommunityNickname",
+  communitynickname: "CommunityNickname",
+  "profile.name": "Profile.Name",
+  profile: "Profile.Name",
+  profilename: "Profile.Name",
+  "userrole.name": "UserRole.Name",
+  role: "UserRole.Name",
+  rolename: "UserRole.Name",
+  federationid: "FederationIdentifier",
+  federationidentifier: "FederationIdentifier",
+  ssoid: "FederationIdentifier"
 };
 const POSITIONAL = ["FirstName", "LastName", "Email", "Username", "Alias", "FederationIdentifier"];
 
@@ -2028,7 +2082,10 @@ function FieldInput({field, value, onChange, id, placeholder, compact, disabled,
     const type = field?.type === "date" ? "date" : ["int", "double", "currency", "percent"].includes(field?.type) ? "number" : field?.type === "email" ? "email" : "text";
     control = h("input", {
       className: "slds-input" + (compact ? " uc-cell-input" : ""),
-      id, type, value: v, disabled,
+      id,
+      type,
+      value: v,
+      disabled,
       placeholder: placeholder || (field?.type === "reference" ? "Record Id" : field?.type === "multipicklist" ? "Value 1;Value 2" : ""),
       "aria-label": label || field?.label,
       onChange: e => onChange(e.target.value)
@@ -2262,34 +2319,34 @@ class Lookup extends React.Component {
               // Keep focus in the input so clicking or dragging the scrollbar doesn't close the list.
               onMouseDown: e => e.preventDefault()
             },
-              h("ul", {className: "slds-listbox slds-listbox_vertical", role: "presentation"},
-                loading ? h("li", {className: "slds-listbox__item", role: "presentation"},
-                  h("div", {className: "slds-media slds-listbox__option slds-listbox__option_plain"}, this.props.search ? "Searching…" : "Loading…")) : null,
-                !loading && results.length === 0 ? h("li", {className: "slds-listbox__item", role: "presentation"},
-                  h("div", {className: "slds-media slds-listbox__option slds-listbox__option_plain slds-text-color_weak"},
-                    error ? (this.props.search ? "Search failed: " + error : "Couldn't load: " + error + ". Click to retry.") : (this.props.search && term.trim().length < (this.props.minChars ?? 2) ? "Keep typing to search" : "No matches"))) : null,
-                !loading ? results.map((o, i) => h("li", {key: o.id, className: "slds-listbox__item", role: "presentation"},
-                  h("div", {
-                    id: `${id}-opt-${i}`,
-                    className: "slds-media slds-listbox__option slds-listbox__option_entity slds-listbox__option_has-meta" + (o.disabled ? "" : i === active ? " slds-has-focus" : ""),
-                    role: "option",
-                    "aria-selected": i === active && !o.disabled ? "true" : "false",
-                    "aria-disabled": o.disabled ? "true" : undefined,
-                    onMouseDown: e => e.preventDefault(),
-                    onMouseEnter: () => !o.disabled && this.setState({active: i}),
-                    onClick: () => this.select(o)
-                  },
-                  h("span", {className: "slds-media__body"},
-                    h("span", {className: "slds-listbox__option-text slds-listbox__option-text_entity"}, o.label),
-                    o.sub ? h("span", {className: "slds-listbox__option-meta slds-listbox__option-meta_entity"}, o.sub) : null
-                  ),
-                  o.badge ? h("span", {className: "slds-no-flex", style: {alignSelf: "center"}}, h(Badge, {label: o.badge})) : null
-                  )
-                )) : null,
-                !loading && total > results.length ? h("li", {className: "slds-listbox__item", role: "presentation"},
-                  h("div", {className: "slds-media slds-listbox__option slds-listbox__option_plain slds-text-color_weak"},
-                    `Showing ${results.length} of ${total}. Keep typing to narrow down.`)) : null
-              )
+            h("ul", {className: "slds-listbox slds-listbox_vertical", role: "presentation"},
+              loading ? h("li", {className: "slds-listbox__item", role: "presentation"},
+                h("div", {className: "slds-media slds-listbox__option slds-listbox__option_plain"}, this.props.search ? "Searching…" : "Loading…")) : null,
+              !loading && results.length === 0 ? h("li", {className: "slds-listbox__item", role: "presentation"},
+                h("div", {className: "slds-media slds-listbox__option slds-listbox__option_plain slds-text-color_weak"},
+                  error ? (this.props.search ? "Search failed: " + error : "Couldn't load: " + error + ". Click to retry.") : (this.props.search && term.trim().length < (this.props.minChars ?? 2) ? "Keep typing to search" : "No matches"))) : null,
+              !loading ? results.map((o, i) => h("li", {key: o.id, className: "slds-listbox__item", role: "presentation"},
+                h("div", {
+                  id: `${id}-opt-${i}`,
+                  className: "slds-media slds-listbox__option slds-listbox__option_entity slds-listbox__option_has-meta" + (o.disabled ? "" : i === active ? " slds-has-focus" : ""),
+                  role: "option",
+                  "aria-selected": i === active && !o.disabled ? "true" : "false",
+                  "aria-disabled": o.disabled ? "true" : undefined,
+                  onMouseDown: e => e.preventDefault(),
+                  onMouseEnter: () => !o.disabled && this.setState({active: i}),
+                  onClick: () => this.select(o)
+                },
+                h("span", {className: "slds-media__body"},
+                  h("span", {className: "slds-listbox__option-text slds-listbox__option-text_entity"}, o.label),
+                  o.sub ? h("span", {className: "slds-listbox__option-meta slds-listbox__option-meta_entity"}, o.sub) : null
+                ),
+                o.badge ? h("span", {className: "slds-no-flex", style: {alignSelf: "center"}}, h(Badge, {label: o.badge})) : null
+                )
+              )) : null,
+              !loading && total > results.length ? h("li", {className: "slds-listbox__item", role: "presentation"},
+                h("div", {className: "slds-media slds-listbox__option slds-listbox__option_plain slds-text-color_weak"},
+                  `Showing ${results.length} of ${total}. Keep typing to narrow down.`)) : null
+            )
             ) : null
           )
         )
@@ -2550,14 +2607,17 @@ class TemplateDeleteMenu extends React.Component {
       open ? h("div", {className: "slds-dropdown slds-dropdown_right slds-dropdown_small"},
         h("ul", {className: "slds-dropdown__list", role: "menu"},
           templates.map(t => h("li", {key: t.name, className: "slds-dropdown__item", role: "presentation"},
-            h("a", {href: "#", role: "menuitem", onMouseDown: e => e.preventDefault(), onClick: e => {
-              e.preventDefault();
-              this.setState({open: false});
-              if (confirm(`Delete the template "${t.name}"?`)) {
-                onDelete(t.name);
-              }
-            }},
-              h("span", {className: "slds-truncate", title: "Delete " + t.name}, "Delete " + t.name))
+            h("a", {href: "#",
+              role: "menuitem",
+              onMouseDown: e => e.preventDefault(),
+              onClick: e => {
+                e.preventDefault();
+                this.setState({open: false});
+                if (confirm(`Delete the template "${t.name}"?`)) {
+                  onDelete(t.name);
+                }
+              }},
+            h("span", {className: "slds-truncate", title: "Delete " + t.name}, "Delete " + t.name))
           ))
         )
       ) : null
@@ -2692,28 +2752,28 @@ class ResultsTable extends React.Component {
         ))
       ),
       rows.length === 0 ? h(EmptyState, {title: "Nothing to show"})
-        : h("div", {className: "uc-results-scroll"},
-          h("table", {className: "slds-table slds-table_cell-buffer slds-table_bordered slds-table_fixed-layout"},
-            h("thead", {},
-              h("tr", {className: "slds-line-height_reset"},
-                h("th", {scope: "col", className: "uc-w-user"}, "User"),
-                h("th", {scope: "col", className: "uc-w-action"}, "Action"),
-                h("th", {scope: "col"}, "Item"),
-                h("th", {scope: "col", className: "uc-w-status"}, "Status"),
-                h("th", {scope: "col"}, "Details")
-              )
-            ),
-            h("tbody", {},
-              rows.map((e, i) => h("tr", {key: i},
-                h("td", {className: "slds-truncate", title: e.userLabel}, e.userId ? h("a", {href: userSetupLink(sfHost, e.userId), target: "_blank", rel: "noopener"}, e.userLabel) : e.userLabel),
-                h("td", {className: "slds-truncate"}, e.action),
-                h("td", {className: "slds-truncate", title: e.category ? e.category + ": " + e.itemLabel : e.itemLabel}, e.category ? h("span", {className: "slds-text-color_weak"}, e.category + ": ") : null, e.itemLabel),
-                h("td", {}, h(Badge, {label: STATUS_BADGE[e.status][0], variant: STATUS_BADGE[e.status][1]})),
-                h("td", {className: "slds-cell-wrap uc-break"}, e.message)
-              ))
+      : h("div", {className: "uc-results-scroll"},
+        h("table", {className: "slds-table slds-table_cell-buffer slds-table_bordered slds-table_fixed-layout"},
+          h("thead", {},
+            h("tr", {className: "slds-line-height_reset"},
+              h("th", {scope: "col", className: "uc-w-user"}, "User"),
+              h("th", {scope: "col", className: "uc-w-action"}, "Action"),
+              h("th", {scope: "col"}, "Item"),
+              h("th", {scope: "col", className: "uc-w-status"}, "Status"),
+              h("th", {scope: "col"}, "Details")
             )
+          ),
+          h("tbody", {},
+            rows.map((e, i) => h("tr", {key: i},
+              h("td", {className: "slds-truncate", title: e.userLabel}, e.userId ? h("a", {href: userSetupLink(sfHost, e.userId), target: "_blank", rel: "noopener"}, e.userLabel) : e.userLabel),
+              h("td", {className: "slds-truncate"}, e.action),
+              h("td", {className: "slds-truncate", title: e.category ? e.category + ": " + e.itemLabel : e.itemLabel}, e.category ? h("span", {className: "slds-text-color_weak"}, e.category + ": ") : null, e.itemLabel),
+              h("td", {}, h(Badge, {label: STATUS_BADGE[e.status][0], variant: STATUS_BADGE[e.status][1]})),
+              h("td", {className: "slds-cell-wrap uc-break"}, e.message)
+            ))
           )
         )
+      )
     );
   }
 }
@@ -2784,8 +2844,16 @@ function withAutoFields(row) {
 
 const newRow = (data = {}) => withAutoFields({
   key: "row" + (++rowSeq),
-  FirstName: "", LastName: "", Email: "", Username: "", Alias: "", CommunityNickname: "", FederationIdentifier: "",
-  extra: {}, userId: null, message: null,
+  FirstName: "",
+  LastName: "",
+  Email: "",
+  Username: "",
+  Alias: "",
+  CommunityNickname: "",
+  FederationIdentifier: "",
+  extra: {},
+  userId: null,
+  message: null,
   namesFromEmail: false, // true while first/last name were filled from the email, so they follow email edits
   // Alias and nickname follow the name and email until you type your own. Pasted values count as typed.
   aliasAuto: !data.Alias,
@@ -2862,7 +2930,11 @@ class NewUsersTab extends React.Component {
     const {extraDefaults, profile, role, locale, sourceUser, approvalEmails} = this.state;
     const field = this.fieldMeta(name);
     const panel = {
-      ...locale, ProfileId: profile?.id, UserRoleId: role?.id, "Profile.Name": profile?.id, "UserRole.Name": role?.id,
+      ...locale,
+      ProfileId: profile?.id,
+      UserRoleId: role?.id,
+      "Profile.Name": profile?.id,
+      "UserRole.Name": role?.id,
       ...(this.approvalSupported ? approvalEmailsToFields(approvalEmails) : {})
     };
     const copied = this.copiedFields().some(f => f.name === name) ? sourceUser[name] : null;
@@ -3079,7 +3151,9 @@ class NewUsersTab extends React.Component {
           const g = validation.generated[r.key];
           return g && r.nicknameAuto && !r.userId ? {...r, CommunityNickname: g.CommunityNickname} : r;
         }),
-        validation, reviewing: true, validating: false
+        validation,
+        reviewing: true,
+        validating: false
       }));
     } catch (err) {
       this.setState({validating: false});
@@ -3102,7 +3176,11 @@ class NewUsersTab extends React.Component {
     this.setState({reviewing: false, job: {title, running: true, progress: null}});
     try {
       const {log, created} = await runProvisioning({
-        newUsers, targets, bundle: validation.effectiveBundle, ref, notify,
+        newUsers,
+        targets,
+        bundle: validation.effectiveBundle,
+        ref,
+        notify,
         onProgress: progress => this.setState(s => ({job: {...s.job, progress}}))
       });
       const createdTargets = newUsers.filter(u => created.has(u.rowKey)).map(u => ({id: created.get(u.rowKey), label: u.label, rowKey: u.rowKey}));
@@ -3119,7 +3197,7 @@ class NewUsersTab extends React.Component {
       this.props.notify(c.error ? "warning" : "success",
         c.usersCreated ? `${plural(c.usersCreated, "user")} created` : "Access assigned",
         c.error ? `${plural(c.error, "step")} failed. See the results for details.`
-          : c.usersCreated && notify ? "Salesforce is emailing each new user a link to set their password." : "Everything finished without errors.");
+        : c.usersCreated && notify ? "Salesforce is emailing each new user a link to set their password." : "Everything finished without errors.");
     } catch (err) {
       this.setState({job: {title: "Results", running: false, error: err.message, log: []}});
     }
@@ -3129,7 +3207,8 @@ class NewUsersTab extends React.Component {
     const {org: ref} = this.props;
     this.setState({job: {title: "Sending password reset emails", running: true}});
     const {log} = await runPasswordResets({
-      targets, currentUserId: ref.currentUser?.Id,
+      targets,
+      currentUserId: ref.currentUser?.Id,
       onProgress: progress => this.setState(s => ({job: {...s.job, progress}}))
     });
     this.setState({job: {title: "Results", running: false, log, resetsSent: true}});
@@ -3147,10 +3226,12 @@ class NewUsersTab extends React.Component {
     const addFields = asked.length ? h(Notice, {variant: "warning", title: "Salesforce requires fields that aren't in the table"},
       h("p", {className: "slds-m-bottom_x-small"}, asked.map(n => this.fieldMeta(n).label).join(", ")
         + ". A validation rule probably makes them mandatory."),
-      h(Button, {label: `Add ${asked.length > 1 ? "them" : "it"} as column${asked.length > 1 ? "s" : ""}`, variant: "brand", onClick: () => {
-        this.addExtraFields(asked);
-        this.setState({job: null, addColumnOpen: true});
-      }})) : null;
+      h(Button, {label: `Add ${asked.length > 1 ? "them" : "it"} as column${asked.length > 1 ? "s" : ""}`,
+        variant: "brand",
+        onClick: () => {
+          this.addExtraFields(asked);
+          this.setState({job: null, addColumnOpen: true});
+        }})) : null;
     const resets = this.renderResetOffer(job);
     return addFields || resets ? h("div", {}, addFields, resets) : null;
   }
@@ -3187,7 +3268,8 @@ class NewUsersTab extends React.Component {
       }
       next = withAutoFields(next);
       return next;
-    }), validation: null}));
+    }),
+    validation: null}));
   }
 
   onPasteConfirm(parsed) {
@@ -3208,33 +3290,35 @@ class NewUsersTab extends React.Component {
 
   renderSource() {
     const {sourceUser, sourceFrozen} = this.state;
-    return h(CollapsibleCard, {id: `uc-${this.props.tabKey}-source`, title: "Copy from", icon: "copy",
+    return h(CollapsibleCard, {id: `uc-${this.props.tabKey}-source`,
+      title: "Copy from",
+      icon: "copy",
       summary: sourceUser ? `${sourceUser.Name} (${sourceUser.Username})` : "No user chosen"},
-      sourceUser
-        ? h("div", {},
-          h("div", {className: "slds-grid slds-grid_vertical-align-center"},
-            h("div", {className: "slds-col"},
-              h("a", {href: userSetupLink(this.props.sfHost, sourceUser.Id), target: "_blank", rel: "noopener", className: "slds-text-heading_small"}, sourceUser.Name),
-              sourceUser.IsActive === false ? h(Badge, {label: "Inactive", variant: "warning"}) : null,
-              sourceFrozen ? h(Badge, {label: "Frozen", variant: "warning"}) : null,
-              h("p", {className: "slds-text-color_weak uc-break"}, sourceUser.Username),
-              h("p", {className: "slds-text-color_weak"}, [sourceUser.Profile?.Name, sourceUser.UserRole?.Name].filter(Boolean).join(", "))
-            ),
-            h("div", {className: "slds-col slds-no-flex"},
-              h(Button, {label: "Change", onClick: () => this.setState({sourceUser: null})}))
+    sourceUser
+      ? h("div", {},
+        h("div", {className: "slds-grid slds-grid_vertical-align-center"},
+          h("div", {className: "slds-col"},
+            h("a", {href: userSetupLink(this.props.sfHost, sourceUser.Id), target: "_blank", rel: "noopener", className: "slds-text-heading_small"}, sourceUser.Name),
+            sourceUser.IsActive === false ? h(Badge, {label: "Inactive", variant: "warning"}) : null,
+            sourceFrozen ? h(Badge, {label: "Frozen", variant: "warning"}) : null,
+            h("p", {className: "slds-text-color_weak uc-break"}, sourceUser.Username),
+            h("p", {className: "slds-text-color_weak"}, [sourceUser.Profile?.Name, sourceUser.UserRole?.Name].filter(Boolean).join(", "))
           ),
-          sourceUser.IsActive === false ? h("div", {className: "slds-m-top_small"},
-            h(Notice, {variant: "warning"}, "This user is inactive. Check that their access is still what new users need.")) : null
-        )
-        : h(Lookup, {
-          id: "uc-clone-source",
-          label: "User to copy",
-          placeholder: "Search by name, username or email",
-          search: term => searchUsers(term),
-          minChars: 2,
-          onSelect: o => this.loadSource(o.id),
-          help: "Their profile, role, locale, access and user settings are copied. You can change anything before creating."
-        })
+          h("div", {className: "slds-col slds-no-flex"},
+            h(Button, {label: "Change", onClick: () => this.setState({sourceUser: null})}))
+        ),
+        sourceUser.IsActive === false ? h("div", {className: "slds-m-top_small"},
+          h(Notice, {variant: "warning"}, "This user is inactive. Check that their access is still what new users need.")) : null
+      )
+      : h(Lookup, {
+        id: "uc-clone-source",
+        label: "User to copy",
+        placeholder: "Search by name, username or email",
+        search: term => searchUsers(term),
+        minChars: 2,
+        onSelect: o => this.loadSource(o.id),
+        help: "Their profile, role, locale, access and user settings are copied. You can change anything before creating."
+      })
     );
   }
 
@@ -3243,55 +3327,57 @@ class NewUsersTab extends React.Component {
     const {profile, role, locale} = this.state;
     const localeLabels = {TimeZoneSidKey: "Time zone", LocaleSidKey: "Locale", LanguageLocaleKey: "Language", EmailEncodingKey: "Email encoding"};
     return h(CollapsibleCard, {
-      id: `uc-${this.props.tabKey}-profile-card`, title: "Profile, role and locale", icon: "settings",
+      id: `uc-${this.props.tabKey}-profile-card`,
+      title: "Profile, role and locale",
+      icon: "settings",
       summary: [profile?.label || "No profile", role?.label, locale.TimeZoneSidKey, locale.LocaleSidKey].filter(Boolean).join(", ")
     },
-      h("div", {className: "slds-form slds-form_stacked"},
-        h(SingleLookup, {
-          id: `uc-${this.props.tabKey}-profile`,
-          label: "Profile",
-          required: true,
-          placeholder: "Search profiles",
-          options: ref ? [...ref.profiles.values()] : [],
-          ...lookupState(ref, "profiles"),
-          loading: !ref || lookupState(ref, "profiles").loading,
-          selected: profile,
-          onSelect: o => this.setState({profile: o, validation: null}),
-          onClear: () => this.setState({profile: null, validation: null})
-        }),
-        h(SingleLookup, {
-          id: `uc-${this.props.tabKey}-role`,
-          label: "Role",
-          placeholder: "Search roles (optional)",
-          options: ref ? [...ref.roles.values()] : [],
-          ...lookupState(ref, "roles"),
-          loading: !ref || lookupState(ref, "roles").loading,
-          selected: role,
-          onSelect: o => this.setState({role: o}),
-          onClear: () => this.setState({role: null})
-        }),
-        h("div", {className: "slds-grid slds-wrap slds-gutters_small slds-m-top_x-small"},
-          LOCALE_FIELDS.map(f => h("div", {key: f, className: "slds-col slds-size_1-of-1 slds-medium-size_1-of-2"},
-            h(Select, {
-              id: `uc-${this.props.tabKey}-${f}`,
-              label: localeLabels[f],
-              value: locale[f],
-              placeholder: ref ? undefined : "Select…",
-              disabled: !ref,
-              options: ref ? picklistOptions(ref, f) : [],
-              onChange: v => this.setState(s => ({locale: {...s.locale, [f]: v}}))
-            })
-          ))
-        ),
-        !ref || this.approvalSupported ? h(Select, {
-          id: `uc-${this.props.tabKey}-approval-emails`,
-          label: "Receive approval request emails",
-          value: this.state.approvalEmails,
-          disabled: !ref,
-          options: APPROVAL_EMAIL_OPTIONS,
-          onChange: v => this.setState({approvalEmails: v})
-        }) : null
-      )
+    h("div", {className: "slds-form slds-form_stacked"},
+      h(SingleLookup, {
+        id: `uc-${this.props.tabKey}-profile`,
+        label: "Profile",
+        required: true,
+        placeholder: "Search profiles",
+        options: ref ? [...ref.profiles.values()] : [],
+        ...lookupState(ref, "profiles"),
+        loading: !ref || lookupState(ref, "profiles").loading,
+        selected: profile,
+        onSelect: o => this.setState({profile: o, validation: null}),
+        onClear: () => this.setState({profile: null, validation: null})
+      }),
+      h(SingleLookup, {
+        id: `uc-${this.props.tabKey}-role`,
+        label: "Role",
+        placeholder: "Search roles (optional)",
+        options: ref ? [...ref.roles.values()] : [],
+        ...lookupState(ref, "roles"),
+        loading: !ref || lookupState(ref, "roles").loading,
+        selected: role,
+        onSelect: o => this.setState({role: o}),
+        onClear: () => this.setState({role: null})
+      }),
+      h("div", {className: "slds-grid slds-wrap slds-gutters_small slds-m-top_x-small"},
+        LOCALE_FIELDS.map(f => h("div", {key: f, className: "slds-col slds-size_1-of-1 slds-medium-size_1-of-2"},
+          h(Select, {
+            id: `uc-${this.props.tabKey}-${f}`,
+            label: localeLabels[f],
+            value: locale[f],
+            placeholder: ref ? undefined : "Select…",
+            disabled: !ref,
+            options: ref ? picklistOptions(ref, f) : [],
+            onChange: v => this.setState(s => ({locale: {...s.locale, [f]: v}}))
+          })
+        ))
+      ),
+      !ref || this.approvalSupported ? h(Select, {
+        id: `uc-${this.props.tabKey}-approval-emails`,
+        label: "Receive approval request emails",
+        value: this.state.approvalEmails,
+        disabled: !ref,
+        options: APPROVAL_EMAIL_OPTIONS,
+        onChange: v => this.setState({approvalEmails: v})
+      }) : null
+    )
     );
   }
 
@@ -3312,26 +3398,31 @@ class NewUsersTab extends React.Component {
       }
       return String(v);
     };
-    return h(CollapsibleCard, {id: `uc-${this.props.tabKey}-settings`, title: `User settings (${total} copied)`, icon: "settings",
+    return h(CollapsibleCard, {id: `uc-${this.props.tabKey}-settings`,
+      title: `User settings (${total} copied)`,
+      icon: "settings",
       summary: `${plural(total, "setting")} copied from ${sourceUser.Name}`},
-      h("p", {className: "slds-text-color_weak slds-m-bottom_small"}, "Fields read from the source user. Names, email, username, federation ID and other personal fields are never copied."),
-      FIELD_GROUPS.map(g => {
-        const fields = withValues.filter(f => f.group === g.key);
-        if (!fields.length) {
-          return null;
-        }
-        return h(Section, {key: g.key, title: g.label, count: fields.length, defaultOpen: false,
-          actions: h("div", {className: "uc-section-toggle"},
-            h(Checkbox, {id: `uc-group-${g.key}`, label: "Copy", checked: groupsEnabled[g.key], onChange: v => this.setState(s => ({groupsEnabled: {...s.groupsEnabled, [g.key]: v}}))}))},
-        h("p", {className: "uc-help slds-text-color_weak slds-m-bottom_x-small"}, g.hint),
-        h("dl", {className: "slds-list_horizontal slds-wrap uc-field-list" + (groupsEnabled[g.key] ? "" : " uc-muted")},
-          fields.map(f => [
-            h("dt", {key: f.name + "-t", className: "slds-item_label slds-text-color_weak slds-truncate", title: f.name}, f.label),
-            h("dd", {key: f.name + "-d", className: "slds-item_detail slds-truncate", title: display(f)}, display(f))
-          ])
-        )
-        );
-      })
+    h("p", {className: "slds-text-color_weak slds-m-bottom_small"}, "Fields read from the source user. Names, email, username, federation ID and other personal fields are never copied."),
+    FIELD_GROUPS.map(g => {
+      const fields = withValues.filter(f => f.group === g.key);
+      if (!fields.length) {
+        return null;
+      }
+      return h(Section, {key: g.key,
+        title: g.label,
+        count: fields.length,
+        defaultOpen: false,
+        actions: h("div", {className: "uc-section-toggle"},
+          h(Checkbox, {id: `uc-group-${g.key}`, label: "Copy", checked: groupsEnabled[g.key], onChange: v => this.setState(s => ({groupsEnabled: {...s.groupsEnabled, [g.key]: v}}))}))},
+      h("p", {className: "uc-help slds-text-color_weak slds-m-bottom_x-small"}, g.hint),
+      h("dl", {className: "slds-list_horizontal slds-wrap uc-field-list" + (groupsEnabled[g.key] ? "" : " uc-muted")},
+        fields.map(f => [
+          h("dt", {key: f.name + "-t", className: "slds-item_label slds-text-color_weak slds-truncate", title: f.name}, f.label),
+          h("dd", {key: f.name + "-d", className: "slds-item_detail slds-truncate", title: display(f)}, display(f))
+        ])
+      )
+      );
+    })
     );
   }
 
@@ -3412,17 +3503,27 @@ class NewUsersTab extends React.Component {
                     : h("input", {className: "slds-input uc-cell-input", value: r.Username, disabled: locked, "aria-label": "Username", onChange: e => this.updateRow(r.key, {Username: e.target.value})})
                 ),
                 h("td", {className: "uc-col-alias"},
-                  h("input", {className: "slds-input uc-cell-input", value: r.Alias, disabled: locked, maxLength: 8, "aria-label": "Alias",
+                  h("input", {className: "slds-input uc-cell-input",
+                    value: r.Alias,
+                    disabled: locked,
+                    maxLength: 8,
+                    "aria-label": "Alias",
                     title: r.aliasAuto ? "Filled from the name. Type to change it." : "",
                     onChange: e => this.updateRow(r.key, {Alias: e.target.value})})),
                 h("td", {},
-                  h("input", {className: "slds-input uc-cell-input", value: r.CommunityNickname, disabled: locked, maxLength: 40, "aria-label": "Nickname",
+                  h("input", {className: "slds-input uc-cell-input",
+                    value: r.CommunityNickname,
+                    disabled: locked,
+                    maxLength: 40,
+                    "aria-label": "Nickname",
                     title: r.nicknameAuto ? "Filled from the email. A number is added during review if it's taken. Type to change it." : "",
                     onChange: e => this.updateRow(r.key, {CommunityNickname: e.target.value})})),
                 cell("FederationIdentifier"),
                 this.state.extraFields.map(({name}) => h("td", {key: name, className: "uc-col-extra"},
                   h(FieldInput, {
-                    field: this.fieldMeta(name), compact: true, disabled: locked,
+                    field: this.fieldMeta(name),
+                    compact: true,
+                    disabled: locked,
                     value: r.extra?.[name],
                     placeholder: this.blankValue(name),
                     onOpen: NAME_COLUMNS[name] && (() => requestData(this.props.org, NAME_COLUMNS[name].items)),
@@ -3499,7 +3600,12 @@ class NewUsersTab extends React.Component {
             h("label", {className: "slds-form-element__label", htmlFor: `uc-${tabKey}-default-${name}`}, "Value for all users (optional)"),
             h("div", {className: "slds-form-element__control"},
               h(FieldInput, {
-                field, id: `uc-${tabKey}-default-${name}`, onOpen: NAME_COLUMNS[name] && (() => requestData(ref, NAME_COLUMNS[name].items)), value: extraDefaults[name], placeholder: this.blankValue(name, {withAll: false}), label: `${label}: value for all users`,
+                field,
+                id: `uc-${tabKey}-default-${name}`,
+                onOpen: NAME_COLUMNS[name] && (() => requestData(ref, NAME_COLUMNS[name].items)),
+                value: extraDefaults[name],
+                placeholder: this.blankValue(name, {withAll: false}),
+                label: `${label}: value for all users`,
                 onChange: v => this.setState(st => ({extraDefaults: {...st.extraDefaults, [name]: v}, validation: null}))
               }))
           )
@@ -3530,13 +3636,18 @@ class NewUsersTab extends React.Component {
       confirmDisabled: !parsed.rows.length || !lists.every(key => isLoaded(ref, key))
     },
     h("p", {className: "slds-m-bottom_small"}, "Copy rows from Excel or Google Sheets and paste them here. With a header row, columns can be in any order and can include any User field API name (for example Title, Department, ManagerId). Without a header, the order is first name, last name, email, username, alias, federation ID."),
-    h("textarea", {className: "slds-textarea uc-paste", rows: 10, autoFocus: true, value: pasteText, placeholder: "First Name\tLast Name\tEmail\nPrem\tKumar\tprem@example.com", onChange: e => {
-      const text = e.target.value;
-      this.setState({pasteText: text});
-      if (ref) {
-        requestData(ref, ...parsePastedUsers(text, ref).columns.filter(c => NAME_COLUMNS[c]).map(c => NAME_COLUMNS[c].items));
-      }
-    }}),
+    h("textarea", {className: "slds-textarea uc-paste",
+      rows: 10,
+      autoFocus: true,
+      value: pasteText,
+      placeholder: "First Name\tLast Name\tEmail\nPrem\tKumar\tprem@example.com",
+      onChange: e => {
+        const text = e.target.value;
+        this.setState({pasteText: text});
+        if (ref) {
+          requestData(ref, ...parsePastedUsers(text, ref).columns.filter(c => NAME_COLUMNS[c]).map(c => NAME_COLUMNS[c].items));
+        }
+      }}),
     listError ? h(Notice, {variant: "error"}, `Couldn't load names: ${listError}. Edit the text to retry.`) : null,
     pasteText.trim() ? h("div", {className: "slds-m-top_small"},
       h("p", {}, `${plural(parsed.rows.length, "user")} found. Columns: ${parsed.columns.join(", ") || "none recognized"}.`),
@@ -3695,8 +3806,14 @@ class AssignTab extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
-      users: [], bundle: emptyBundle(), resetPasswords: false,
-      validation: null, validating: false, reviewing: false, job: null, targets: []
+      users: [],
+      bundle: emptyBundle(),
+      resetPasswords: false,
+      validation: null,
+      validating: false,
+      reviewing: false,
+      job: null,
+      targets: []
     };
   }
 
@@ -3789,7 +3906,11 @@ class AssignTab extends React.Component {
         summary: [hasAccess ? bundleSummary(bundle) : "No access selected", resetPasswords ? "password reset email" : null].filter(Boolean).join(", "),
         left: h("div", {className: "uc-stack"},
           h(AccessPicker, {
-            org: ref, sfHost, idPrefix: "uc-assign-access", bundle, title: "Access to give",
+            org: ref,
+            sfHost,
+            idPrefix: "uc-assign-access",
+            bundle,
+            title: "Access to give",
             emptyHint: "Pick what to add. Users keep everything they already have.",
             onChange: b => this.setState({bundle: b, validation: null}),
             onNotify: this.props.notify
@@ -3805,7 +3926,10 @@ class AssignTab extends React.Component {
           )
         ),
         right: h(UserTargets, {
-          idPrefix: "uc-assign-users", sfHost, users, title: "Users",
+          idPrefix: "uc-assign-users",
+          sfHost,
+          users,
+          title: "Users",
           emptyText: "Choose who gets the access",
           onAdd: list => this.setState(s => ({users: uniqueById([...s.users, ...list]), validation: null})),
           onRemove: u => this.setState(s => ({users: s.users.filter(x => x.Id !== u.Id), validation: null})),
@@ -3819,7 +3943,9 @@ class AssignTab extends React.Component {
         onClick: () => this.onReview()
       }),
       reviewing && validation ? h(ConfirmModal, {
-        isOpen: true, title: "Review", modalSize: "medium",
+        isOpen: true,
+        title: "Review",
+        modalSize: "medium",
         onCancel: () => this.setState({reviewing: false}),
         onConfirm: () => this.onRun(),
         confirmLabel: hasAccess ? `Assign to ${plural(users.length, "user")}` : `Send ${plural(users.length, "email")}`,
@@ -3841,10 +3967,16 @@ class RemoveTab extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
-      users: [], bundle: emptyBundle(),
+      users: [],
+      bundle: emptyBundle(),
       removeAll: Object.fromEntries(CATEGORY_ORDER.map(k => [k, false])),
-      freeze: false, deactivate: false,
-      plan: null, planning: false, reviewing: false, job: null, targets: [],
+      freeze: false,
+      deactivate: false,
+      plan: null,
+      planning: false,
+      reviewing: false,
+      job: null,
+      targets: [],
       // Last removal job for this org, kept so it can be undone after closing the results or reloading.
       lastRemoval: loadLastRemoval(props.sfHost),
       restoreLog: null
@@ -3912,7 +4044,10 @@ class RemoveTab extends React.Component {
     this.setState({reviewing: false, job: {title: "Removing access", running: true}});
     try {
       const {log} = await runRemoval({
-        targets, plan, freeze, deactivate,
+        targets,
+        plan,
+        freeze,
+        deactivate,
         onProgress: progress => this.setState(s => ({job: {...s.job, progress}}))
       });
       saveLastRemoval(this.props.sfHost, log);
@@ -3950,7 +4085,9 @@ class RemoveTab extends React.Component {
     const {removed, frozen, deactivated} = restorableFromLog(restoreLog);
     const users = new Set([...removed, ...frozen, ...deactivated].map(e => e.userId)).size;
     return h(ConfirmModal, {
-      isOpen: true, title: "Undo removal", modalSize: "medium",
+      isOpen: true,
+      title: "Undo removal",
+      modalSize: "medium",
       onCancel: () => this.setState({restoreLog: null}),
       onConfirm: () => this.onRestore(),
       confirmLabel: "Restore"
@@ -3994,10 +4131,11 @@ class RemoveTab extends React.Component {
         h("div", {className: "slds-col slds-no-flex"},
           h(Button, {label: "Undo", icon: "undo", onClick: () => this.setState({restoreLog: lastRemoval.log})})),
         h("div", {className: "slds-col slds-no-flex"},
-          h(Button, {label: "Dismiss", onClick: () => {
-            clearLastRemoval(this.props.sfHost);
-            this.setState({lastRemoval: null});
-          }}))
+          h(Button, {label: "Dismiss",
+            onClick: () => {
+              clearLastRemoval(this.props.sfHost);
+              this.setState({lastRemoval: null});
+            }}))
       )
     );
   }
@@ -4021,7 +4159,9 @@ class RemoveTab extends React.Component {
     const label = actions.length ? actions[0].charAt(0).toUpperCase() + actions.join(", ").slice(1) : "Run";
     const perUser = targets.map(t => ({user: t, count: plan.filter(p => p.target.id === t.Id).length}));
     return h(ConfirmModal, {
-      isOpen: true, title: "Review", modalSize: "medium",
+      isOpen: true,
+      title: "Review",
+      modalSize: "medium",
       onCancel: () => this.setState({reviewing: false}),
       onConfirm: () => this.onRun(),
       confirmLabel: label,
@@ -4055,20 +4195,31 @@ class RemoveTab extends React.Component {
         idPrefix: "uc-remove",
         summary: this.removalSummary(),
         left: h("div", {className: "uc-stack"},
-          h(CollapsibleCard, {id: "uc-remove-offboarding", title: "Offboarding", icon: "warning",
+          h(CollapsibleCard, {id: "uc-remove-offboarding",
+            title: "Offboarding",
+            icon: "warning",
             summary: [freeze ? "Freeze" : null, deactivate ? "Deactivate" : null].filter(Boolean).join(", ") || "No freeze or deactivation"},
-            h(Checkbox, {id: "uc-remove-freeze", label: "Freeze users", checked: freeze, onChange: v => this.setState({freeze: v}), help: "Blocks login right away. Runs first."}),
-            h(Checkbox, {id: "uc-remove-deactivate", label: "Deactivate users", checked: deactivate, onChange: v => this.setState({deactivate: v}), help: "Frees the license seat. Runs last, after access is removed."})
+          h(Checkbox, {id: "uc-remove-freeze", label: "Freeze users", checked: freeze, onChange: v => this.setState({freeze: v}), help: "Blocks login right away. Runs first."}),
+          h(Checkbox, {id: "uc-remove-deactivate", label: "Deactivate users", checked: deactivate, onChange: v => this.setState({deactivate: v}), help: "Frees the license seat. Runs last, after access is removed."})
           ),
-          h(CollapsibleCard, {id: "uc-remove-all", title: "Remove everything of a kind", icon: "delete",
+          h(CollapsibleCard, {id: "uc-remove-all",
+            title: "Remove everything of a kind",
+            icon: "delete",
             summary: CATEGORY_ORDER.filter(k => removeAll[k]).map(k => "All " + CATEGORIES[k].label.toLowerCase()).join(", ") || "None"},
-            CATEGORY_ORDER.map(k => h(Checkbox, {
-              key: k, id: "uc-remove-all-" + k, label: "All " + CATEGORIES[k].label.toLowerCase(), checked: removeAll[k],
-              onChange: v => this.setState(s => ({removeAll: {...s.removeAll, [k]: v}}))
-            }))
+          CATEGORY_ORDER.map(k => h(Checkbox, {
+            key: k,
+            id: "uc-remove-all-" + k,
+            label: "All " + CATEGORIES[k].label.toLowerCase(),
+            checked: removeAll[k],
+            onChange: v => this.setState(s => ({removeAll: {...s.removeAll, [k]: v}}))
+          }))
           ),
           h(AccessPicker, {
-            org: ref, sfHost, idPrefix: "uc-remove-access", bundle, title: "Specific access to remove",
+            org: ref,
+            sfHost,
+            idPrefix: "uc-remove-access",
+            bundle,
+            title: "Specific access to remove",
             emptyHint: "Or pick exact items. Users who don't have them are skipped.",
             categories: CATEGORY_ORDER.filter(k => !removeAll[k]),
             onChange: b => this.setState({bundle: b}),
@@ -4076,7 +4227,10 @@ class RemoveTab extends React.Component {
           })
         ),
         right: h(UserTargets, {
-          idPrefix: "uc-remove-users", sfHost, users, title: "Users",
+          idPrefix: "uc-remove-users",
+          sfHost,
+          users,
+          title: "Users",
           emptyText: "Choose whose access to remove",
           onAdd: list => this.setState(s => ({users: uniqueById([...s.users, ...list])})),
           onRemove: u => this.setState(s => ({users: s.users.filter(x => x.Id !== u.Id)})),
@@ -4109,11 +4263,26 @@ class CompareTab extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
-      users: [], baselineId: null, view: "access", diffOnly: true, filter: "",
-      snapshots: null, effective: null, loading: false, loadingPerms: false,
-      fieldObject: null, fieldPerms: null, loadingFields: false, error: null,
-      editing: false, edits: {}, reviewingEdits: false, savingEdits: false,
-      sourceTip: null, objectLabels: null, fieldLabels: null
+      users: [],
+      baselineId: null,
+      view: "access",
+      diffOnly: true,
+      filter: "",
+      snapshots: null,
+      effective: null,
+      loading: false,
+      loadingPerms: false,
+      fieldObject: null,
+      fieldPerms: null,
+      loadingFields: false,
+      error: null,
+      editing: false,
+      edits: {},
+      reviewingEdits: false,
+      savingEdits: false,
+      sourceTip: null,
+      objectLabels: null,
+      fieldLabels: null
     };
     this.loadSeq = 0;
   }
@@ -4249,7 +4418,12 @@ class CompareTab extends React.Component {
         users.forEach(u => snap(u.Id)?.assignments[key].forEach((_, id) => all.add(id)));
         [...all].map(id => ({id, label: itemLabel(ref, key, id), apiName: itemApiName(ref, key, id)})).sort((a, b) => a.label.localeCompare(b.label)).forEach(item => {
           rows.push({
-            key: key + "-" + item.id, group: CATEGORIES[key].label, label: item.label, sub: item.apiName, category: key, itemId: item.id,
+            key: key + "-" + item.id,
+            group: CATEGORIES[key].label,
+            label: item.label,
+            sub: item.apiName,
+            category: key,
+            itemId: item.id,
             values: users.map(u => {
               const on = snap(u.Id)?.assignments[key].has(item.id);
               return {on, text: on ? "Yes" : ""};
@@ -4536,14 +4710,14 @@ class CompareTab extends React.Component {
       onMouseEnter: () => clearTimeout(this.tipTimer),
       onMouseLeave: () => this.hideSourceTip()
     },
-      h("div", {className: "uc-popover-title"}, tip.title),
-      h("div", {className: "uc-popover-subtitle"}, tip.userName),
-      tip.sources.map(g => h("div", {key: g.label, className: "uc-popover-group"},
-        h("div", {className: "uc-popover-label"}, g.label),
-        h("ul", {className: "uc-popover-items"},
-          g.items.map(item => h("li", {key: item}, item))
-        )
-      ))
+    h("div", {className: "uc-popover-title"}, tip.title),
+    h("div", {className: "uc-popover-subtitle"}, tip.userName),
+    tip.sources.map(g => h("div", {key: g.label, className: "uc-popover-group"},
+      h("div", {className: "uc-popover-label"}, g.label),
+      h("ul", {className: "uc-popover-items"},
+        g.items.map(item => h("li", {key: item}, item))
+      )
+    ))
     );
   }
 
@@ -4626,9 +4800,13 @@ class CompareTab extends React.Component {
       users.forEach(u => effective.objects.get(u.Id)?.forEach((_, k) => objects.add(k)));
       header = h("div", {className: "slds-m-bottom_small uc-narrow"},
         h(SingleLookup, {
-          id: "uc-compare-field-object", label: "Object", placeholder: "Search objects these users can access",
+          id: "uc-compare-field-object",
+          label: "Object",
+          placeholder: "Search objects these users can access",
           options: [...objects].sort().map(o => ({id: o, label: o})),
-          selected: fieldObject, onSelect: o => this.loadFields(o), onClear: () => this.setState({fieldObject: null, fieldPerms: null})
+          selected: fieldObject,
+          onSelect: o => this.loadFields(o),
+          onClear: () => this.setState({fieldObject: null, fieldPerms: null})
         }));
       if (!fieldObject) {
         return header;
@@ -4662,57 +4840,57 @@ class CompareTab extends React.Component {
         )
       ),
       rows.length === 0 ? h(EmptyState, {title: users.length > 1 && this.state.diffOnly ? "No differences" : "Nothing to show"}, users.length > 1 && this.state.diffOnly ? "These users match. Turn off Differences only to see everything." : null)
-        : h("div", {className: "uc-matrix-scroll", onScroll: () => this.hideSourceTip(true)},
-          h("table", {className: "slds-table slds-table_bordered slds-table_cell-buffer uc-matrix"},
-            h("thead", {},
-              h("tr", {className: "slds-line-height_reset"},
-                h("th", {scope: "col", className: "uc-matrix-label"}, "Item"),
-                users.map(u => h("th", {key: u.Id, scope: "col", className: "uc-matrix-user" + (u.Id === baselineId ? " uc-baseline" : "")},
-                  h("div", {className: "slds-truncate", title: u.Username}, u.Name),
-                  users.length > 1
-                    ? (u.Id === baselineId ? h("div", {className: "uc-help slds-text-color_weak"}, "Baseline")
-                      : h("button", {type: "button", className: "slds-button uc-link-button uc-help", onClick: () => this.setState({baselineId: u.Id})}, "Set as baseline"))
-                    : null
-                ))
-              )
-            ),
-            h("tbody", {},
-              rows.map(r => {
-                const groupRow = r.group !== lastGroup ? h("tr", {key: "g-" + r.group + r.key, className: "uc-group-row"},
-                  h("th", {colSpan: users.length + 1, scope: "rowgroup"}, r.group)) : null;
-                lastGroup = r.group;
-                const base = r.values[0]?.text;
-                return [groupRow, h("tr", {key: r.key, className: "slds-hint-parent"},
-                  h("th", {scope: "row", className: "uc-matrix-label"},
-                    h("div", {className: "slds-truncate", title: r.sub || r.label}, r.label),
-                    r.sub && r.sub !== r.label ? h("div", {className: "slds-truncate uc-help slds-text-color_weak"}, r.sub) : null
-                  ),
-                  r.values.map((v, i) => {
-                    const isEditingCell = isSettings && editing && r.editable;
-                    const dirty = isEditingCell && !!(this.state.edits[v.userId] && v.fieldName in this.state.edits[v.userId]);
-                    const cellValue = dirty ? this.state.edits[v.userId][v.fieldName] : this.originalSettingValue(v.userId, v.fieldName);
-                    const hasSources = !isEditingCell && !!v.sources?.length;
-                    return h("td", {
-                      key: i,
-                      title: hasSources ? undefined : (isEditingCell ? r.label : (isSettings && editing && !r.editable ? "Read-only field" : (v.title || v.text))),
-                      className: "uc-matrix-cell" + (dirty ? " uc-dirty" : (i > 0 && v.text !== base && r.compare !== false ? " uc-diff" : "")) + (r.mono ? " uc-mono" : "") + (hasSources ? " uc-source-cell" : ""),
-                      onMouseEnter: hasSources ? e => this.showSourceTip(e, r.label, users[i]?.Name || "", v.sources) : undefined,
-                      onMouseLeave: hasSources ? () => this.hideSourceTip() : undefined
-                    }, isEditingCell
-                      ? h(FieldInput, {
-                        field: r.field,
-                        value: cellValue,
-                        compact: true,
-                        label: `${r.label} for ${users[i]?.Name || ""}`,
-                        onChange: val => this.setSettingEdit(v.userId, v.fieldName, val)
-                      })
-                      : (v.on === true && v.text === "Yes" ? h(Icon, {name: "check", className: "slds-icon slds-icon_x-small slds-icon-text-success"}) : h("span", {className: "slds-truncate"}, v.text)));
-                  })
-                )];
-              })
+      : h("div", {className: "uc-matrix-scroll", onScroll: () => this.hideSourceTip(true)},
+        h("table", {className: "slds-table slds-table_bordered slds-table_cell-buffer uc-matrix"},
+          h("thead", {},
+            h("tr", {className: "slds-line-height_reset"},
+              h("th", {scope: "col", className: "uc-matrix-label"}, "Item"),
+              users.map(u => h("th", {key: u.Id, scope: "col", className: "uc-matrix-user" + (u.Id === baselineId ? " uc-baseline" : "")},
+                h("div", {className: "slds-truncate", title: u.Username}, u.Name),
+                users.length > 1
+                  ? (u.Id === baselineId ? h("div", {className: "uc-help slds-text-color_weak"}, "Baseline")
+                  : h("button", {type: "button", className: "slds-button uc-link-button uc-help", onClick: () => this.setState({baselineId: u.Id})}, "Set as baseline"))
+                  : null
+              ))
             )
+          ),
+          h("tbody", {},
+            rows.map(r => {
+              const groupRow = r.group !== lastGroup ? h("tr", {key: "g-" + r.group + r.key, className: "uc-group-row"},
+                h("th", {colSpan: users.length + 1, scope: "rowgroup"}, r.group)) : null;
+              lastGroup = r.group;
+              const base = r.values[0]?.text;
+              return [groupRow, h("tr", {key: r.key, className: "slds-hint-parent"},
+                h("th", {scope: "row", className: "uc-matrix-label"},
+                  h("div", {className: "slds-truncate", title: r.sub || r.label}, r.label),
+                  r.sub && r.sub !== r.label ? h("div", {className: "slds-truncate uc-help slds-text-color_weak"}, r.sub) : null
+                ),
+                r.values.map((v, i) => {
+                  const isEditingCell = isSettings && editing && r.editable;
+                  const dirty = isEditingCell && !!(this.state.edits[v.userId] && v.fieldName in this.state.edits[v.userId]);
+                  const cellValue = dirty ? this.state.edits[v.userId][v.fieldName] : this.originalSettingValue(v.userId, v.fieldName);
+                  const hasSources = !isEditingCell && !!v.sources?.length;
+                  return h("td", {
+                    key: i,
+                    title: hasSources ? undefined : (isEditingCell ? r.label : (isSettings && editing && !r.editable ? "Read-only field" : (v.title || v.text))),
+                    className: "uc-matrix-cell" + (dirty ? " uc-dirty" : (i > 0 && v.text !== base && r.compare !== false ? " uc-diff" : "")) + (r.mono ? " uc-mono" : "") + (hasSources ? " uc-source-cell" : ""),
+                    onMouseEnter: hasSources ? e => this.showSourceTip(e, r.label, users[i]?.Name || "", v.sources) : undefined,
+                    onMouseLeave: hasSources ? () => this.hideSourceTip() : undefined
+                  }, isEditingCell
+                    ? h(FieldInput, {
+                      field: r.field,
+                      value: cellValue,
+                      compact: true,
+                      label: `${r.label} for ${users[i]?.Name || ""}`,
+                      onChange: val => this.setSettingEdit(v.userId, v.fieldName, val)
+                    })
+                    : (v.on === true && v.text === "Yes" ? h(Icon, {name: "check", className: "slds-icon slds-icon_x-small slds-icon-text-success"}) : h("span", {className: "slds-truncate"}, v.text)));
+                })
+              )];
+            })
           )
         )
+      )
     );
   }
 
@@ -4723,7 +4901,11 @@ class CompareTab extends React.Component {
     const baseline = users.find(u => u.Id === baselineId);
     return h("div", {className: "uc-tab uc-tab_no-footer"},
       h(UserTargets, {
-        idPrefix: "uc-compare-users", sfHost, users, title: "Users to compare", max: 10,
+        idPrefix: "uc-compare-users",
+        sfHost,
+        users,
+        title: "Users to compare",
+        max: 10,
         emptyText: "Choose one or more users",
         onAdd: list => this.setState(s => {
           const next = uniqueById([...s.users, ...list]).slice(0, 10);
@@ -4755,7 +4937,10 @@ class CompareTab extends React.Component {
           h("div", {className: "slds-tabs_scoped"},
             h("ul", {className: "slds-tabs_scoped__nav", role: "tablist"},
               COMPARE_VIEWS.map(v => h("li", {key: v.key, className: "slds-tabs_scoped__item" + (view === v.key ? " slds-is-active" : ""), role: "presentation"},
-                h("a", {className: "slds-tabs_scoped__link", href: "#", role: "tab", "aria-selected": view === v.key ? "true" : "false",
+                h("a", {className: "slds-tabs_scoped__link",
+                  href: "#",
+                  role: "tab",
+                  "aria-selected": view === v.key ? "true" : "false",
                   onClick: e => { e.preventDefault(); this.setState({view: v.key}); }}, v.label)
               ))
             )
@@ -4780,8 +4965,18 @@ class LookupTab extends React.Component {
   constructor(props) {
     super(props);
     this.state = {
-      type: "ps", items: [], level: "PermissionsEdit", activeOnly: true, match: "any",
-      results: null, searchedFor: null, searching: false, selected: new Set(), objects: null, error: null, filter: ""
+      type: "ps",
+      items: [],
+      level: "PermissionsEdit",
+      activeOnly: true,
+      match: "any",
+      results: null,
+      searchedFor: null,
+      searching: false,
+      selected: new Set(),
+      objects: null,
+      error: null,
+      filter: ""
     };
   }
 
@@ -4985,48 +5180,48 @@ class LookupTab extends React.Component {
       results.length ? h("div", {className: "uc-narrow slds-m-bottom_small"},
         h(TextInput, {id: "uc-lookup-filter", label: "Filter results", value: filter, placeholder: "Name, username or profile", searchable: true, onChange: v => this.setState({filter: v})})) : null,
       results.length === 0 ? h(EmptyState, {title: "No users found"}, activeOnly ? "Turn off Active users only to include inactive users." : null)
-        : h("div", {className: "uc-results-scroll"},
-          h("table", {className: "slds-table slds-table_bordered slds-table_cell-buffer slds-table_fixed-layout"},
-            h("thead", {},
-              h("tr", {className: "slds-line-height_reset"},
-                h("th", {scope: "col", className: "uc-col-check"},
-                  h("div", {className: "slds-checkbox"},
-                    h("input", {type: "checkbox", id: "uc-lookup-all", checked: allSelected, onChange: e => this.toggle(rows.map(r => r.user.Id), e.target.checked)}),
-                    h("label", {className: "slds-checkbox__label", htmlFor: "uc-lookup-all"},
-                      h("span", {className: "slds-checkbox_faux"}),
-                      h("span", {className: "slds-assistive-text"}, "Select all"))
-                  )),
-                h("th", {scope: "col"}, "Name"),
-                h("th", {scope: "col"}, "Username"),
-                h("th", {scope: "col"}, "Profile"),
-                h("th", {scope: "col"}, "Role"),
-                h("th", {scope: "col", className: "uc-w-status"}, "Last login"),
-                showHas ? h("th", {scope: "col"}, "Has") : null,
-                isPermission ? h("th", {scope: "col"}, "Granted by") : null
-              )
-            ),
-            h("tbody", {},
-              rows.map(r => h("tr", {key: r.user.Id, className: "slds-hint-parent" + (selected.has(r.user.Id) ? " slds-is-selected" : "")},
-                h("td", {className: "uc-col-check"},
-                  h("div", {className: "slds-checkbox"},
-                    h("input", {type: "checkbox", id: "uc-lk-" + r.user.Id, checked: selected.has(r.user.Id), onChange: e => this.toggle([r.user.Id], e.target.checked)}),
-                    h("label", {className: "slds-checkbox__label", htmlFor: "uc-lk-" + r.user.Id},
-                      h("span", {className: "slds-checkbox_faux"}),
-                      h("span", {className: "slds-assistive-text"}, "Select " + r.user.Name))
-                  )),
-                h("td", {className: "slds-truncate", title: r.user.Name},
-                  h("a", {href: userSetupLink(sfHost, r.user.Id), target: "_blank", rel: "noopener"}, r.user.Name),
-                  r.user.IsActive === false ? h(Badge, {label: "Inactive", variant: "warning"}) : null),
-                h("td", {className: "slds-truncate", title: r.user.Username}, r.user.Username),
-                h("td", {className: "slds-truncate", title: r.user.Profile?.Name}, r.user.Profile?.Name || ""),
-                h("td", {className: "slds-truncate", title: r.user.UserRole?.Name}, r.user.UserRole?.Name || ""),
-                h("td", {className: "slds-truncate"}, (r.user.LastLoginDate || "Never").replace("T", " ").slice(0, 16)),
-                showHas ? h("td", {className: "slds-truncate", title: r.matched.join("\n")}, r.matched.join(", ")) : null,
-                isPermission ? h("td", {className: "slds-truncate", title: r.sources.join("\n")}, r.sources.join(", ")) : null
-              ))
+      : h("div", {className: "uc-results-scroll"},
+        h("table", {className: "slds-table slds-table_bordered slds-table_cell-buffer slds-table_fixed-layout"},
+          h("thead", {},
+            h("tr", {className: "slds-line-height_reset"},
+              h("th", {scope: "col", className: "uc-col-check"},
+                h("div", {className: "slds-checkbox"},
+                  h("input", {type: "checkbox", id: "uc-lookup-all", checked: allSelected, onChange: e => this.toggle(rows.map(r => r.user.Id), e.target.checked)}),
+                  h("label", {className: "slds-checkbox__label", htmlFor: "uc-lookup-all"},
+                    h("span", {className: "slds-checkbox_faux"}),
+                    h("span", {className: "slds-assistive-text"}, "Select all"))
+                )),
+              h("th", {scope: "col"}, "Name"),
+              h("th", {scope: "col"}, "Username"),
+              h("th", {scope: "col"}, "Profile"),
+              h("th", {scope: "col"}, "Role"),
+              h("th", {scope: "col", className: "uc-w-status"}, "Last login"),
+              showHas ? h("th", {scope: "col"}, "Has") : null,
+              isPermission ? h("th", {scope: "col"}, "Granted by") : null
             )
+          ),
+          h("tbody", {},
+            rows.map(r => h("tr", {key: r.user.Id, className: "slds-hint-parent" + (selected.has(r.user.Id) ? " slds-is-selected" : "")},
+              h("td", {className: "uc-col-check"},
+                h("div", {className: "slds-checkbox"},
+                  h("input", {type: "checkbox", id: "uc-lk-" + r.user.Id, checked: selected.has(r.user.Id), onChange: e => this.toggle([r.user.Id], e.target.checked)}),
+                  h("label", {className: "slds-checkbox__label", htmlFor: "uc-lk-" + r.user.Id},
+                    h("span", {className: "slds-checkbox_faux"}),
+                    h("span", {className: "slds-assistive-text"}, "Select " + r.user.Name))
+                )),
+              h("td", {className: "slds-truncate", title: r.user.Name},
+                h("a", {href: userSetupLink(sfHost, r.user.Id), target: "_blank", rel: "noopener"}, r.user.Name),
+                r.user.IsActive === false ? h(Badge, {label: "Inactive", variant: "warning"}) : null),
+              h("td", {className: "slds-truncate", title: r.user.Username}, r.user.Username),
+              h("td", {className: "slds-truncate", title: r.user.Profile?.Name}, r.user.Profile?.Name || ""),
+              h("td", {className: "slds-truncate", title: r.user.UserRole?.Name}, r.user.UserRole?.Name || ""),
+              h("td", {className: "slds-truncate"}, (r.user.LastLoginDate || "Never").replace("T", " ").slice(0, 16)),
+              showHas ? h("td", {className: "slds-truncate", title: r.matched.join("\n")}, r.matched.join(", ")) : null,
+              isPermission ? h("td", {className: "slds-truncate", title: r.sources.join("\n")}, r.sources.join(", ")) : null
+            ))
           )
         )
+      )
       ) : h(Card, {title: "Results"}, h(EmptyState, {title: "Choose what to look for"}, "Add one or more items, then select Find users."))
     );
   }
@@ -5037,10 +5232,13 @@ class App extends React.Component {
     super(props);
     const {initialTab} = props;
     this.state = {
-      ref: null, loadError: null, spinnerCount: 1,
+      ref: null,
+      loadError: null,
+      spinnerCount: 1,
       tab: TABS.some(t => t.key === initialTab) ? initialTab : "create",
       visited: new Set([TABS.some(t => t.key === initialTab) ? initialTab : "create"]),
-      prefill: {}, toast: null
+      prefill: {},
+      toast: null
     };
     // UserInfoModel starts fetching right away; the spinner is attached once mounted.
     this.userInfoModel = new UserInfoModel(promise => { this.userInfoPromise = promise; });
@@ -5129,7 +5327,10 @@ class App extends React.Component {
         h("div", {className: "slds-tabs_default uc-tabs"},
           h("ul", {className: "slds-tabs_default__nav", role: "tablist"},
             TABS.map(t => h("li", {key: t.key, className: "slds-tabs_default__item" + (tab === t.key ? " slds-is-active" : ""), title: t.title, role: "presentation"},
-              h("a", {className: "slds-tabs_default__link", href: "#", role: "tab", "aria-selected": tab === t.key ? "true" : "false",
+              h("a", {className: "slds-tabs_default__link",
+                href: "#",
+                role: "tab",
+                "aria-selected": tab === t.key ? "true" : "false",
                 onClick: e => { e.preventDefault(); this.openTab(t.key); }}, t.label)
             ))
           )

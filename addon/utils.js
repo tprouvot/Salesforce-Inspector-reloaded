@@ -184,7 +184,7 @@ export const {
   applyColorTheme,
   setColorTheme,
   cycleColorTheme
-} = window.sfirTheme;
+} = window.sfirTheme || {};
 
 /* global React */
 /**

@@ -870,6 +870,7 @@ class Model {
     exportedData.isTooling = vm.queryTooling;
     exportedData.describeInfo = vm.describeInfo;
     exportedData.sfHost = vm.sfHost;
+    exportedData.onQueryRecord = (q, useTooling) => vm.openQueryInNewTab(q, useTooling);
     vm.initPerf();
     let query = vm.enableQueryTypoFix ? vm.removeTypo(vm.queryInput.value) : vm.queryInput.value;
     vm.queryInput.value = query; // Update the input value with the cleaned query
@@ -1085,6 +1086,15 @@ class Model {
     this.queryTabs.push({name: newTabName, query: "", queryTooling: false, queryAll: false, results: null, isManuallyRenamed: false});
     this.setActiveTab(this.queryTabs.length - 1, previousTab);
     this.saveQueryTabs();
+  }
+
+  openQueryInNewTab(query, queryTooling = false) {
+    const previousTab = this.queryTabs[this.activeTabIndex];
+    const newTabName = `${Model.QUERY_TAB_PREFIX} ${this.getNextQueryTabIndex()}`;
+    this.queryTabs.push({name: newTabName, query, queryTooling, queryAll: false, results: null, isManuallyRenamed: false});
+    this.setActiveTab(this.queryTabs.length - 1, previousTab);
+    this.saveQueryTabs();
+    this.queryInput?.focus();
   }
 
   removeQueryTab(index) {

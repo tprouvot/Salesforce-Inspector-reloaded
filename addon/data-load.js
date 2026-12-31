@@ -189,6 +189,16 @@ function renderCell(rt, cell, td) {
           aQuery.target = "_blank";
           aQuery.textContent = "Query Record";
           aQuery.className = "query-record";
+          if (rt.onQueryRecord) {
+            aQuery.addEventListener("click", ev => {
+              if (!ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey && ev.button === 0) {
+                ev.preventDefault();
+                removeEventListener("click", closer);
+                pop.remove();
+                rt.onQueryRecord(query, Boolean(rt.isTooling));
+              }
+            });
+          }
           let aQueryIcon = document.createElement("div");
           aQueryIcon.className = "icon";
           liQuery.appendChild(aQuery);

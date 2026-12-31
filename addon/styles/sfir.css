@@ -447,7 +447,7 @@ a.download-salesforce {
   width: 100%;
 }
 
-.sfir-query-item code.sfir-query-text {
+:root[data-sfir-theme] .sfir-query-item code.sfir-query-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -468,7 +468,7 @@ a.download-salesforce {
 }
 
 /* Override Prism Coy's semi-transparent white operator background on hovered/focused rows. */
-.sfir-query-combobox-dropdown .sfir-query-text .token {
+:root[data-sfir-theme] .sfir-query-combobox-dropdown .sfir-query-text .token {
   background: none;
 }
 

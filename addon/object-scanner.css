@@ -81,7 +81,7 @@
 }
 
 .sfir-object-scanner-severity-warning {
-  color: #dd7a01;
+  color: light-dark(#dd7a01, #ffb75d);
 }
 
 .sfir-object-scanner-severity-info {

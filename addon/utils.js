@@ -177,6 +177,60 @@ export function applyProductionStyling(sfHost) {
   return false;
 }
 
+export const {
+  COLOR_THEMES,
+  COLOR_THEME_STORAGE_KEY,
+  getColorTheme,
+  applyColorTheme,
+  setColorTheme,
+  cycleColorTheme
+} = window.sfirTheme || {};
+
+/* global React */
+/**
+ * Renders an inline SVG icon for the given color theme ("system", "light", or "dark").
+ * Keeps icons crisp and color-inheriting via currentColor since SLDS symbols.svg does
+ * not include sun/moon/contrast glyphs.
+ */
+export function ThemeIcon({theme, className = "", size = 16}) {
+  const h = React.createElement;
+  const baseProps = {
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    xmlns: "http://www.w3.org/2000/svg",
+    className,
+    "aria-hidden": "true"
+  };
+
+  if (theme === "light") {
+    return h("svg", baseProps,
+      h("circle", {cx: 12, cy: 12, r: 4.5, fill: "currentColor"}),
+      h("path", {
+        d: "M12 2.5v2.5M12 19v2.5M4.5 12H2M22 12h-2.5M6.34 6.34L4.57 4.57M19.43 19.43l-1.77-1.77M17.66 6.34l1.77-1.77M4.57 19.43l1.77-1.77",
+        stroke: "currentColor",
+        strokeWidth: 2,
+        strokeLinecap: "round"
+      })
+    );
+  }
+
+  if (theme === "dark") {
+    return h("svg", baseProps,
+      h("path", {
+        d: "M20.354 15.354A9 9 0 0 1 8.646 3.646 9.003 9.003 0 0 0 12 21a9.003 9.003 0 0 0 8.354-5.646Z",
+        fill: "currentColor"
+      })
+    );
+  }
+
+  return h("svg", baseProps,
+    h("circle", {cx: 12, cy: 12, r: 9, stroke: "currentColor", strokeWidth: 2}),
+    h("path", {d: "M12 3a9 9 0 0 1 0 18V3Z", fill: "currentColor"})
+  );
+}
+
 export function getLinkTarget(e = {}) {
   if (localStorage.getItem("openLinksInNewTab") == "true" || (e.ctrlKey || e.metaKey)) {
     return "_blank";

@@ -1383,7 +1383,7 @@ function LogsTable({model, hideButtonsOption}) {
       h("header", {className: "slds-media slds-media_center slds-has-flexi-truncate"},
         h("div", {className: "slds-media__figure"},
           h("span", {className: "slds-icon_container"},
-            h("svg", {className: "slds-icon slds-icon_small", "aria-hidden": "true"},
+            h("svg", {className: "slds-icon slds-icon_small slds-icon-text-default", "aria-hidden": "true"},
               h("use", {xlinkHref: "symbols.svg#log_a_call"})
             )
           )

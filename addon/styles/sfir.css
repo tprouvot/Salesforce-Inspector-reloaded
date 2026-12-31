@@ -1,5 +1,61 @@
-:root {
-    --sfir-custom-color: var(--slds-g-color-surface-inverse-1, var(--slds-g-color-brand-base-20));
+:root[data-sfir-theme] {
+    --sfir-custom-color: light-dark(
+        var(--slds-g-color-surface-inverse-1, var(--slds-g-color-brand-base-20)),
+        #032d60
+    );
+    /* SLDS v2 ships #d6e6ff for accent-container-2 in dark mode while on-accent-1 stays #ffffff,
+       making hovered/focused .slds-button_brand unreadable. Keep hover/focus a rich blue. */
+    --slds-g-color-accent-container-2: light-dark(#0250d9, #0555cc);
+    /* SLDS v2 flips error-base-40 to lighter #ff538a in dark mode; keep destructive hover darker. */
+    --slds-g-color-error-base-40: light-dark(#b60554, #b60554);
+    /* SLDS v2 flips neutral-base-30 to #c9c9c9 in dark mode, giving hovered bordered buttons a bright bottom rim. */
+    --slds-s-button-bordered-shadow-hover: 0 1.5px 0 0 light-dark(#444444, #6e6e6e);
+}
+
+/* SLDS v2 flips neutral-base-100 to #181818 in dark mode, causing dark text on solid colored
+   buttons, active radio pills, and status badges. Keep foreground text softly bright. */
+:root.slds-color-scheme--dark .slds-button_brand,
+:root.slds-color-scheme--dark .slds-button_brand:hover,
+:root.slds-color-scheme--dark .slds-button_brand:focus,
+:root.slds-color-scheme--dark .slds-button_destructive:not(:disabled),
+:root.slds-color-scheme--dark .slds-button_destructive:not(:disabled):hover,
+:root.slds-color-scheme--dark .slds-button_destructive:not(:disabled):focus,
+:root.slds-color-scheme--dark .slds-radio_button [type="radio"]:checked + .slds-radio_button__label,
+:root.slds-color-scheme--dark .slds-radio_button [type="radio"]:checked + .slds-radio_button__label .slds-radio_faux,
+:root.slds-color-scheme--dark .slds-checkbox_button [type="checkbox"]:checked + .slds-checkbox_button__label,
+:root.slds-color-scheme--dark .slds-checkbox_button [type="checkbox"]:checked + .slds-checkbox_button__label .slds-checkbox_faux,
+:root.slds-color-scheme--dark .slds-badge.slds-theme_success,
+:root.slds-color-scheme--dark .slds-badge.slds-theme_error {
+    color: rgba(255, 255, 255, 0.92);
+}
+
+:root.slds-color-scheme--dark .slds-checkbox_toggle [type="checkbox"]:checked:not([disabled]) + .slds-checkbox_faux::after,
+:root.slds-color-scheme--dark .slds-checkbox_toggle [type="checkbox"]:checked:not([disabled]) ~ .slds-checkbox_faux::after,
+:root.slds-color-scheme--dark .slds-checkbox_toggle [type="checkbox"]:checked:not([disabled]) + .slds-checkbox_faux_container .slds-checkbox_faux::after {
+    border-color: rgba(255, 255, 255, 0.92);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root.slds-color-scheme--system .slds-button_brand,
+    :root.slds-color-scheme--system .slds-button_brand:hover,
+    :root.slds-color-scheme--system .slds-button_brand:focus,
+    :root.slds-color-scheme--system .slds-button_destructive:not(:disabled),
+    :root.slds-color-scheme--system .slds-button_destructive:not(:disabled):hover,
+    :root.slds-color-scheme--system .slds-button_destructive:not(:disabled):focus,
+    :root.slds-color-scheme--system .slds-radio_button [type="radio"]:checked + .slds-radio_button__label,
+    :root.slds-color-scheme--system .slds-radio_button [type="radio"]:checked + .slds-radio_button__label .slds-radio_faux,
+    :root.slds-color-scheme--system .slds-checkbox_button [type="checkbox"]:checked + .slds-checkbox_button__label,
+    :root.slds-color-scheme--system .slds-checkbox_button [type="checkbox"]:checked + .slds-checkbox_button__label .slds-checkbox_faux,
+    :root.slds-color-scheme--system .slds-badge.slds-theme_success,
+    :root.slds-color-scheme--system .slds-badge.slds-theme_error {
+        color: rgba(255, 255, 255, 0.92);
+    }
+
+    :root.slds-color-scheme--system .slds-checkbox_toggle [type="checkbox"]:checked:not([disabled]) + .slds-checkbox_faux::after,
+    :root.slds-color-scheme--system .slds-checkbox_toggle [type="checkbox"]:checked:not([disabled]) ~ .slds-checkbox_faux::after,
+    :root.slds-color-scheme--system .slds-checkbox_toggle [type="checkbox"]:checked:not([disabled]) + .slds-checkbox_faux_container .slds-checkbox_faux::after {
+        border-color: rgba(255, 255, 255, 0.92);
+    }
 }
 
 .sfir-display-popover-target {
@@ -17,6 +73,7 @@
 
 .slds-builder-header.sfir-header-override {
     background-color: var(--sfir-custom-color);
+    color: #ffffff;
 }
 
 .sfir-page-container {
@@ -35,7 +92,7 @@
 
 html:has(body.sfir-prod),
 .sfir-prod {
-    background-color: #e0a4b5 !important;
+    background-color: light-dark(#e0a4b5, #6e1f3a) !important;
     background-repeat: no-repeat !important;
     background-size: contain !important;
     background-attachment: fixed !important;
@@ -164,7 +221,7 @@ a.download-salesforce {
 .sfir-agentforce-instructions-content {
   white-space: pre-wrap;
   line-height: 1.7;
-  color: #3e3e3c;
+  color: var(--slds-g-color-neutral-base-20, light-dark(#3e3e3c, #e5e5e5));
   padding: 0.75rem;
   font-size: 0.875rem;
 }
@@ -183,12 +240,12 @@ a.download-salesforce {
   line-height: 1.8;
   max-height: 60vh;
   overflow-y: auto;
-  background-color: #fafaf9;
-  border: 1px solid #e5e5e5;
+  background-color: var(--slds-g-color-surface-container-1, light-dark(#fafaf9, #242424));
+  border: 1px solid var(--slds-g-color-border-1, light-dark(#e5e5e5, #3a3a3a));
   border-radius: 0.25rem;
   padding: 1.25rem;
   font-size: 0.9375rem;
-  color: #181818;
+  color: var(--slds-g-color-neutral-base-10, light-dark(#181818, #f3f3f3));
 }
 
 /* Generate Platform Event payload textarea */
@@ -237,7 +294,7 @@ a.download-salesforce {
   /* !important: SLDS sets color/background-color again on :focus:valid and [disabled] with higher specificity. */
   background-color: transparent !important;
   color: transparent !important;
-  caret-color: #16325c;
+  caret-color: light-dark(#16325c, #e5e5e5);
   /* Overlay layer provides the visible border. */
   border-color: transparent;
 }
@@ -245,14 +302,14 @@ a.download-salesforce {
 .sfir-payload-editor textarea.sfir-generate-event-payload.sfir-payload-plain {
   /* Colorization is disabled above MAX_PAYLOAD_HIGHLIGHT_LENGTH (event-monitor.js), so there is no
      highlighted backdrop to show through anymore - make the real text visible again. */
-  color: #000000 !important;
+  color: light-dark(#000000, #f3f3f3) !important;
 }
 
 .sfir-payload-editor textarea.sfir-generate-event-payload::selection {
   /* The browser paints ::selection as an opaque rect over the real textarea, hiding the highlighted
      layer underneath, so use a plain readable color for selected text. */
-  color: #16325c;
-  background-color: rgba(21, 137, 238, 0.35);
+  color: light-dark(#16325c, #ffffff);
+  background-color: light-dark(rgba(21, 137, 238, 0.35), rgba(90, 166, 255, 0.45));
 }
 
 .sfir-payload-editor .sfir-payload-highlight {
@@ -390,7 +447,7 @@ a.download-salesforce {
   width: 100%;
 }
 
-.sfir-query-item code.sfir-query-text {
+:root[data-sfir-theme] .sfir-query-item code.sfir-query-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -411,7 +468,7 @@ a.download-salesforce {
 }
 
 /* Override Prism Coy's semi-transparent white operator background on hovered/focused rows. */
-.sfir-query-combobox-dropdown .sfir-query-text .token {
+:root[data-sfir-theme] .sfir-query-combobox-dropdown .sfir-query-text .token {
   background: none;
 }
 
@@ -441,4 +498,74 @@ a.download-salesforce {
 .sfir-combobox-option:hover .sfir-combobox-delete,
 .sfir-combobox-option.slds-has-focus .sfir-combobox-delete {
   opacity: 1;
+}
+
+/* Prism syntax highlighting dark mode adaptation (scoped to :root[data-sfir-theme] so it wins even when prism.css loads after sfir.css) */
+:root[data-sfir-theme] code[class*="language-"],
+:root[data-sfir-theme] pre[class*="language-"] {
+  color: light-dark(#000000, #e5e5e5);
+}
+
+:root[data-sfir-theme] :not(pre) > code[class*="language-"],
+:root[data-sfir-theme] pre[class*="language-"],
+:root[data-sfir-theme] pre[class*="language-"] > code {
+  background-color: light-dark(#fdfdfd, #1e1e1e);
+}
+
+:root[data-sfir-theme] :not(pre) > code[class*="language-"] {
+  color: light-dark(#c92c2c, #ff8a80);
+  border-color: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.15));
+}
+
+:root[data-sfir-theme] .token.block-comment,
+:root[data-sfir-theme] .token.cdata,
+:root[data-sfir-theme] .token.comment,
+:root[data-sfir-theme] .token.doctype,
+:root[data-sfir-theme] .token.prolog {
+  color: light-dark(#7d8b99, #8b949e);
+}
+
+:root[data-sfir-theme] .token.punctuation {
+  color: light-dark(#5f6364, #b0b8c1);
+}
+
+:root[data-sfir-theme] .token.boolean,
+:root[data-sfir-theme] .token.constant,
+:root[data-sfir-theme] .token.deleted,
+:root[data-sfir-theme] .token.function-name,
+:root[data-sfir-theme] .token.number,
+:root[data-sfir-theme] .token.property,
+:root[data-sfir-theme] .token.symbol,
+:root[data-sfir-theme] .token.tag {
+  color: light-dark(#c92c2c, #ff8b8b);
+}
+
+:root[data-sfir-theme] .token.attr-name,
+:root[data-sfir-theme] .token.builtin,
+:root[data-sfir-theme] .token.char,
+:root[data-sfir-theme] .token.function,
+:root[data-sfir-theme] .token.inserted,
+:root[data-sfir-theme] .token.selector,
+:root[data-sfir-theme] .token.string {
+  color: light-dark(#2f9c0a, #7ee787);
+}
+
+:root[data-sfir-theme] .token.entity,
+:root[data-sfir-theme] .token.operator,
+:root[data-sfir-theme] .token.url,
+:root[data-sfir-theme] .token.variable {
+  color: light-dark(#a67f59, #d2a679);
+  background: light-dark(rgba(255, 255, 255, 0.5), transparent);
+}
+
+:root[data-sfir-theme] .token.atrule,
+:root[data-sfir-theme] .token.attr-value,
+:root[data-sfir-theme] .token.class-name,
+:root[data-sfir-theme] .token.keyword {
+  color: light-dark(#1990b8, #79c0ff);
+}
+
+:root[data-sfir-theme] .token.important,
+:root[data-sfir-theme] .token.regex {
+  color: light-dark(#ee9900, #f2cc60);
 }

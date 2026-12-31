@@ -41,7 +41,7 @@ figcaption > div {
 }
 .gauge:before {
   border-radius: 5rem 5rem 0 0;
-  background: grey;
+  background: light-dark(#aeaeae, #4a4a4a);
 }
 .gauge:after {
   position: absolute;
@@ -49,7 +49,7 @@ figcaption > div {
   left: 2.5rem;
   width: 5rem;
   height: 2.5rem;
-  background: #ffffff;
+  background: var(--slds-g-color-surface-1, light-dark(#ffffff, #181818));
   border-radius: 2.5rem 2.5rem 0 0;
 }
 .meter {
@@ -74,7 +74,7 @@ figcaption > div {
 }
 .meter-value {
   font: bold 1.25rem/1.6 sans-serif;
-  color: #333;
+  color: var(--slds-g-color-neutral-base-10, light-dark(#333, #e5e5e5));
   line-height: 2.5rem;
   white-space: pre;
   transition: 1.5s;

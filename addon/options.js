@@ -1,6 +1,6 @@
 /* global React ReactDOM */
 import {sfConn, apiVersion, defaultApiVersion} from "./inspector.js";
-import {nullToEmptyString, getLatestApiVersionFromOrg, Constants, UserInfoModel, createSpinForMethod, DataCache, applyProductionStyling} from "./utils.js";
+import {nullToEmptyString, getLatestApiVersionFromOrg, Constants, UserInfoModel, createSpinForMethod, DataCache, applyProductionStyling, getColorTheme, setColorTheme, COLOR_THEME_STORAGE_KEY, ThemeIcon} from "./utils.js";
 import {getFlowScannerRules, FLOW_SCANNER_RULES_STORAGE_KEY} from "./flow-scanner-rules.js";
 import {getObjectScannerRules, OBJECT_SCANNER_RULES_STORAGE_KEY} from "./object-scanner-rules.js";
 /* global initButton, lightningflowscanner */
@@ -113,20 +113,21 @@ class OptionsTabSelector extends React.Component {
         id: "user-experience",
         tabTitle: "User Experience",
         content: [
+          {option: ThemeOption, props: {key: "colorTheme"}},
           {option: ArrowButtonOption, props: {key: 1}},
-          {option: Option, props: {type: "toggle", title: "Always open links in a new tab", key: "openLinksInNewTab", tooltip: "Enabling this option will prevent Lightning Navigation (faster loading) to be used"}},
-          {option: Option, props: {type: "toggle", title: "Open Permission Set / Permission Set Group summary from shortcuts", key: "enablePermSetSummary"}},
           {option: MultiCheckboxButtonGroup,
-            props: {title: "Searchable metadata from Shortcut tab",
-              key: "metadataShortcutSearchOptions",
+            props: {title: "Default Popup Tab",
+              key: "defaultPopupTab",
+              unique: true,
               checkboxes: [
-                {label: "Flows", name: "flows", checked: true},
-                {label: "Profiles", name: "profiles", checked: true},
-                {label: "PermissionSets", name: "permissionSets", checked: true},
-                {label: "Apex Classes", name: "classes", checked: false}
+                {label: "Object", name: "sobject", checked: true},
+                {label: "Users", name: "users"},
+                {label: "Shortcuts", name: "shortcuts"},
+                {label: "Org", name: "org"}
               ]}
           },
-          {option: Option, props: {type: "toggle", title: "Popup Dark theme", key: "popupDarkTheme"}},
+          {option: Option, props: {type: "toggle", title: "Enable Dynamic Popup Height", key: "popupHeighDynamictMode", default: false, tooltip: "When enabled, the popup height will be dynamically adjusted based on the content."}},
+          {option: Option, props: {type: "toggle", title: "Show recently viewed records in popup", key: Constants.ENABLE_RECENTLY_VIEWED_RECORDS, default: true, tooltip: "When enabled, queries and displays recently viewed records when focusing the Object search field in the popup."}},
           {option: MultiCheckboxButtonGroup,
             props: {title: "Show buttons",
               key: "hideButtonsOption",
@@ -142,15 +143,18 @@ class OptionsTabSelector extends React.Component {
                 {label: "Reset Password", name: "reset-password", checked: true}
               ]}
           },
-          {option: FaviconOption, props: {key: this.sfHost + FaviconOption.CUSTOM_FAVICON_KEY, tooltip: "You may need to add this domain to CSP trusted domains to see the favicon in Salesforce."}},
-          {option: Option, props: {type: "toggle", title: "Use favicon color on sandbox banner", key: "colorizeSandboxBanner"}},
-          {option: Option, props: {type: "toggle", title: "Highlight PROD (color from favicon)", key: "colorizeProdBanner", tooltip: "Top border in extension pages and banner on Salesforce"}},
-          {option: Option, props: {type: "text", title: "Banner text", inputSize: "6", key: this.sfHost + "_prodBannerText", tooltip: "Text that will be displayed in the banner (if enabled)", placeholder: "WARNING: THIS IS PRODUCTION"}},
+          {option: Option, props: {type: "toggle", title: "Always open links in a new tab", key: "openLinksInNewTab", tooltip: "Enabling this option will prevent Lightning Navigation (faster loading) to be used"}},
           {option: Option, props: {type: "toggle", title: "Enable Lightning Navigation", key: "lightningNavigation", default: true, tooltip: "Enable faster navigation by using standard e.force:navigateToURL method"}},
+          {option: Option, props: {type: "toggle", title: "Open Permission Set / Permission Set Group summary from shortcuts", key: "enablePermSetSummary"}},
           {option: MultiCheckboxButtonGroup,
-            props: {title: "Exclude users from search (org specific)",
-              key: this.sfHost + Constants.USER_SEARCH_EXCLUSIONS_KEY,
-              checkboxes: Constants.USER_SEARCH_EXCLUSIONS_CHECKBOXES.map(({label, name}) => ({label, name, checked: false}))}
+            props: {title: "Searchable metadata from Shortcut tab",
+              key: "metadataShortcutSearchOptions",
+              checkboxes: [
+                {label: "Flows", name: "flows", checked: true},
+                {label: "Profiles", name: "profiles", checked: true},
+                {label: "PermissionSets", name: "permissionSets", checked: true},
+                {label: "Apex Classes", name: "classes", checked: false}
+              ]}
           },
           {option: MultiCheckboxButtonGroup,
             props: {title: "User Default Search Fields",
@@ -164,18 +168,14 @@ class OptionsTabSelector extends React.Component {
               ]}
           },
           {option: MultiCheckboxButtonGroup,
-            props: {title: "Default Popup Tab",
-              key: "defaultPopupTab",
-              unique: true,
-              checkboxes: [
-                {label: "Object", name: "sobject", checked: true},
-                {label: "Users", name: "users"},
-                {label: "Shortcuts", name: "shortcuts"},
-                {label: "Org", name: "org"}
-              ]}
+            props: {title: "Exclude users from search (org specific)",
+              key: this.sfHost + Constants.USER_SEARCH_EXCLUSIONS_KEY,
+              checkboxes: Constants.USER_SEARCH_EXCLUSIONS_CHECKBOXES.map(({label, name}) => ({label, name, checked: false}))}
           },
-          {option: Option, props: {type: "toggle", title: "Enable Dynamic Popup Height", key: "popupHeighDynamictMode", default: false, tooltip: "When enabled, the popup height will be dynamically adjusted based on the content."}},
-          {option: Option, props: {type: "toggle", title: "Show recently viewed records in popup", key: Constants.ENABLE_RECENTLY_VIEWED_RECORDS, default: true, tooltip: "When enabled, queries and displays recently viewed records when focusing the Object search field in the popup."}},
+          {option: FaviconOption, props: {key: this.sfHost + FaviconOption.CUSTOM_FAVICON_KEY, tooltip: "You may need to add this domain to CSP trusted domains to see the favicon in Salesforce."}},
+          {option: Option, props: {type: "toggle", title: "Use favicon color on sandbox banner", key: "colorizeSandboxBanner"}},
+          {option: Option, props: {type: "toggle", title: "Highlight PROD (color from favicon)", key: "colorizeProdBanner", tooltip: "Top border in extension pages and banner on Salesforce"}},
+          {option: Option, props: {type: "text", title: "Banner text", inputSize: "6", key: this.sfHost + "_prodBannerText", tooltip: "Text that will be displayed in the banner (if enabled)", placeholder: "WARNING: THIS IS PRODUCTION"}},
         ]
       },
       {
@@ -737,6 +737,83 @@ class OptionsContainer extends React.Component {
     );
   }
 
+}
+
+class ThemeOption extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = {
+      theme: getColorTheme()
+    };
+    this.onSelectTheme = this.onSelectTheme.bind(this);
+    this.onStorageChange = this.onStorageChange.bind(this);
+    this.onThemeChange = this.onThemeChange.bind(this);
+  }
+
+  componentDidMount() {
+    window.addEventListener("storage", this.onStorageChange);
+    window.addEventListener("sfir-theme-change", this.onThemeChange);
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener("storage", this.onStorageChange);
+    window.removeEventListener("sfir-theme-change", this.onThemeChange);
+  }
+
+  onStorageChange(event) {
+    if (event.key === COLOR_THEME_STORAGE_KEY || event.key === null) {
+      this.setState({theme: getColorTheme()});
+    }
+  }
+
+  onThemeChange(event) {
+    this.setState({theme: event.detail || getColorTheme()});
+  }
+
+  onSelectTheme(theme) {
+    const applied = setColorTheme(theme);
+    this.setState({theme: applied});
+  }
+
+  render() {
+    const {theme} = this.state;
+    const options = [
+      {value: "system", label: "System", title: "Follow browser/OS appearance"},
+      {value: "light", label: "Light", title: "Always use light theme"},
+      {value: "dark", label: "Dark", title: "Always use dark theme"}
+    ];
+
+    return h("div", {className: "slds-grid slds-p-vertical_x-small slds-p-horizontal_small slds-border_bottom"},
+      h("div", {className: "slds-col slds-size_1-of-4 text-align-middle"},
+        h("span", {}, "Theme")
+      ),
+      h("div", {className: "slds-col slds-size_3-of-4"},
+        h("div", {
+          id: "colorTheme",
+          className: "sfir-theme-segmented-control",
+          role: "radiogroup",
+          "aria-label": "Color theme"
+        },
+        options.map(opt => {
+          const isActive = theme === opt.value;
+          return h("button", {
+            key: opt.value,
+            type: "button",
+            role: "radio",
+            "aria-checked": isActive ? "true" : "false",
+            "data-theme-value": opt.value,
+            title: opt.title,
+            className: "sfir-theme-segment" + (isActive ? " is-active" : ""),
+            onClick: () => this.onSelectTheme(opt.value)
+          },
+          h(ThemeIcon, {theme: opt.value, size: 15, className: "sfir-theme-segment__icon"}),
+          h("span", {className: "sfir-theme-segment__label"}, opt.label)
+          );
+        })
+        )
+      )
+    );
+  }
 }
 
 class ArrowButtonOption extends React.Component {

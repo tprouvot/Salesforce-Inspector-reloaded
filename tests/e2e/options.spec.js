@@ -88,27 +88,28 @@ test.describe("Options", () => {
       await expect(page.locator("a[role='tab']:has-text('Custom Shortcuts')")).toBeVisible();
     });
 
-    test("Toggle Option - Popup Dark Theme", async ({page, extensionId}) => {
+    test("Theme Selector - System / Light / Dark", async ({page, extensionId}) => {
       await initOptionsPage(page, extensionId);
 
-      // Find Popup Dark theme checkbox by key
-      const checkbox = page.locator("input#popupDarkTheme");
-      await expect(checkbox).toBeVisible();
+      // Find the segmented color theme radio group
+      const themeGroup = page.locator("#colorTheme");
+      await expect(themeGroup).toBeVisible();
 
-      // Get initial state
-      const initialChecked = await checkbox.isChecked();
+      const darkBtn = themeGroup.locator("button[data-theme-value='dark']");
+      const lightBtn = themeGroup.locator("button[data-theme-value='light']");
+      const systemBtn = themeGroup.locator("button[data-theme-value='system']");
 
-      // Find the parent container and click the toggle span
-      const checkboxContainer = checkbox.locator("..").locator("..");
-      const toggleSpan = checkboxContainer.locator("span.slds-checkbox_faux_container");
-      await toggleSpan.click();
+      await darkBtn.click();
+      await expect(darkBtn).toHaveAttribute("aria-checked", "true");
+      await expect(page.locator("html")).toHaveClass(/slds-color-scheme--dark/);
 
-      // Wait for state to update
-      await page.waitForTimeout(500);
+      await systemBtn.click();
+      await expect(systemBtn).toHaveAttribute("aria-checked", "true");
+      await expect(page.locator("html")).toHaveClass(/slds-color-scheme--system/);
 
-      // Verify state changed
-      const newChecked = await checkbox.isChecked();
-      await expect(newChecked).toBe(!initialChecked);
+      await lightBtn.click();
+      await expect(lightBtn).toHaveAttribute("aria-checked", "true");
+      await expect(page.locator("html")).toHaveClass(/slds-color-scheme--light/);
     });
 
     test("MultiCheckboxButtonGroup - Show Buttons", async ({page, extensionId}) => {
@@ -707,7 +708,7 @@ test.describe("Options", () => {
       // Create test options JSON
       const testOptions = {
         "scrollOnFlowBuilder": "true",
-        "popupDarkTheme": "false"
+        "colorTheme": "light"
       };
 
       // Set up file input - create a temporary file

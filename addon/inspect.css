@@ -4,28 +4,28 @@
 }
 
 .sfir-inspect-table-text.value-is-object {
-  color: #990;
+  color: light-dark(#990, #e6db74);
 }
 
 .sfir-inspect-table-text.value-is-number {
-  color: #909;
+  color: light-dark(#909, #e599f7);
 }
 
 .sfir-inspect-table-text.value-is-boolean {
-  color: #900;
+  color: light-dark(#900, #ff8787);
 }
 
 .sfir-inspect-table-text.value-is-boolean-true {
-  color: #099;
+  color: light-dark(#099, #4dd0e1);
 }
 
 .sfir-inspect-table-text.value-is-blank {
-  color: #aaa;
+  color: light-dark(#aaa, #888);
   font-style: italic;
 }
 
 .sfir-inspect-table-text.value-is-unknown {
-  color: #aaa;
+  color: light-dark(#aaa, #888);
   font-style: italic;
 }
 
@@ -35,7 +35,7 @@ tr.fieldCalculated {
 
 tr.fieldHidden,
 tr.fieldHidden a[href] {
-  color: #777;
+  color: light-dark(#777, #9e9e9e);
 }
 
 .sfir-field-column {
@@ -47,9 +47,9 @@ tr.fieldHidden a[href] {
   right: 0.75rem;
   position: absolute;
   top: 20%;
-  fill: #9faab5;
+  fill: light-dark(#9faab5, #9aa5b1);
   line-height: 1;
-  color: #54698d;
+  color: light-dark(#54698d, #a8b7c7);
 }
 
 .sfir-filter-clear-icon {

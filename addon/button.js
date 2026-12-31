@@ -47,6 +47,13 @@ function initButton(sfHost, inInspector) {
     return {pos, posStyle, oStyle, imgSrc, btnClasses};
   }
 
+  function applyButtonTheme(theme) {
+    rootEl.classList.remove("sfir-theme-light", "sfir-theme-dark", "sfir-theme-system");
+    if (theme === "dark" || theme === "system" || theme === "light") {
+      rootEl.classList.add(`sfir-theme-${theme}`);
+    }
+  }
+
   function setRootCSSProperties(rootElement, buttonElement) {
     const p = calcPopup(iFrameLocalStorage);
     let img = document.createElement("img");
@@ -229,6 +236,7 @@ function initButton(sfHost, inInspector) {
           popupEl.classList.add(`insext-popup-${o}-${dir}`);
         }
         setRootCSSProperties(rootEl, btn);
+        applyButtonTheme(iFrameLocalStorage.colorTheme);
         setFavicon(sfHost);
         popupEl.contentWindow.postMessage({
           insextInitResponse: true,
@@ -239,6 +247,10 @@ function initButton(sfHost, inInspector) {
         }, "*");
       }
 
+      if (e.data.insextColorTheme) {
+        applyButtonTheme(e.data.insextColorTheme);
+        return;
+      }
       togglePopup(e.data.insextOpenPopup, e.data.insextClosePopup);
       if (e.data.insextShowApiName) {
         let apiNamesClass = "field-api-name";

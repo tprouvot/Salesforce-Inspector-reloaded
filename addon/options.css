@@ -10,18 +10,18 @@
 }
 
 .sfir-options-tab-container {
-  background-color: #f7f9fb;
+  background-color: var(--slds-g-color-surface-container-2, light-dark(#f7f9fb, #1f1f1f));
   position: sticky;
   top: 0;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 2px 4px light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.45));
   z-index: 1;
 }
 
 .main-container {
-  background-color: #f8f8f8;
+  background-color: var(--slds-g-color-surface-container-1, light-dark(#f8f8f8, #242424));
   padding: 8px 12px;
   border-radius: 5px;
-  border: 1px solid #dddbda;
+  border: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #444444));
   margin: 12px 12px 0 12px;
   flex-grow: 1;
   overflow: auto;
@@ -53,25 +53,25 @@
   margin-left: 12px;
   font-weight: bold;
   border-radius: 4px;
-  border: 1px solid #dddbda;
+  border: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #444444));
   padding: 0 8px;
   height: 32px;
 }
 
 .severity-error {
-  color: #c23934;
-  background: #fdeaea;
-  border-color: #c23934;
+  color: light-dark(#c23934, #ff8a80);
+  background: light-dark(#fdeaea, #3f1d1d);
+  border-color: light-dark(#c23934, #e57373);
 }
 .severity-warning {
-  color: #8a6d1b;
-  background: #fff8e1;
-  border-color: #ffb75d;
+  color: light-dark(#8a6d1b, #ffd54f);
+  background: light-dark(#fff8e1, #3a2e14);
+  border-color: light-dark(#ffb75d, #d49b35);
 }
 .severity-info {
-  color: #0070d2;
-  background: #e3f2fd;
-  border-color: #0070d2;
+  color: light-dark(#0070d2, #64b5f6);
+  background: light-dark(#e3f2fd, #162d42);
+  border-color: light-dark(#0070d2, #42a5f5);
 }
 
 /* Enhanced Option Component Styles */
@@ -79,15 +79,15 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  border-bottom: 1px solid #e5e5e5;
+  border-bottom: 1px solid var(--slds-g-color-border-1, light-dark(#e5e5e5, #3a3a3a));
   padding: 6px 12px;
   min-height: 40px;
-  background: #fff;
+  background: var(--slds-g-color-surface-1, light-dark(#fff, #1e1e1e));
   transition: background 0.12s;
 }
 
 .enhanced-option-row:hover {
-  background: #f7faff;
+  background: light-dark(#f7faff, #28303b);
 }
 
 .enhanced-option-content {
@@ -108,7 +108,7 @@
 
 .enhanced-option-title-text {
   font-weight: 600;
-  color: #2c3e50;
+  color: var(--slds-g-color-neutral-base-20, light-dark(#2c3e50, #e5e5e5));
   font-size: 0.875rem;
   margin: 0;
   white-space: nowrap;
@@ -124,7 +124,7 @@
 
 .enhanced-option-description {
   font-size: 0.83rem;
-  color: #6c757d;
+  color: var(--slds-g-color-neutral-base-50, light-dark(#6c757d, #a8a8a8));
   margin: 0;
   flex: 1;
   min-width: 0;
@@ -157,12 +157,12 @@
 
 .enhanced-option-expand-btn:hover {
   opacity: 1;
-  background: rgba(0, 0, 0, 0.05);
+  background: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.1));
 }
 
 .expand-icon {
   transition: transform 0.2s ease;
-  fill: #6c757d;
+  fill: var(--slds-g-color-neutral-base-50, light-dark(#6c757d, #a8a8a8));
 }
 
 .expand-icon.expanded {
@@ -216,4 +216,57 @@
   right: 20px;
   top: 50%;
   transform: translateY(-50%);
+}
+
+.sfir-theme-segmented-control {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 9999px;
+  border: 1px solid light-dark(#c9c9c9, #555555);
+  background: light-dark(#ffffff, #242424);
+  overflow: hidden;
+}
+
+.sfir-theme-segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.9rem;
+  border: none;
+  background: transparent;
+  color: light-dark(#0176d3, #74b0ff);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.sfir-theme-segment + .sfir-theme-segment {
+  border-left: 1px solid light-dark(#c9c9c9, #555555);
+}
+
+.sfir-theme-segment:hover:not(.is-active) {
+  background: light-dark(#e6effc, #2f333a);
+}
+
+.sfir-theme-segment.is-active {
+  background: #0066ff;
+  color: #ffffff;
+}
+
+.sfir-theme-segment:focus-visible {
+  outline: 2px solid light-dark(#0176d3, #74b0ff);
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.sfir-theme-segment__icon {
+  flex-shrink: 0;
+}
+
+.sfir-theme-segment__label {
+  line-height: 1;
 }

@@ -32,6 +32,52 @@
     display: none;
   }
 
+  :root.slds-color-scheme--dark #insext .insext-popup,
+  #insext.sfir-theme-dark .insext-popup {
+    background-color: #181818;
+    border-color: #3d3d3d;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+
+  :root.slds-color-scheme--dark #insext .insext-btn,
+  #insext.sfir-theme-dark .insext-btn {
+    background: #181818;
+    border-color: #3d3d3d;
+    box-shadow: -1px 0 4px rgba(0, 0, 0, 0.22);
+  }
+
+  :root.slds-color-scheme--dark #insext .insext-btn-vertical:hover,
+  :root.slds-color-scheme--dark #insext .insext-btn-horizontal:hover,
+  #insext.sfir-theme-dark .insext-btn-vertical:hover,
+  #insext.sfir-theme-dark .insext-btn-horizontal:hover {
+    background: #242424;
+    border-color: #5caaff;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root.slds-color-scheme--system #insext .insext-popup,
+    #insext.sfir-theme-system .insext-popup {
+      background-color: #181818;
+      border-color: #3d3d3d;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    :root.slds-color-scheme--system #insext .insext-btn,
+    #insext.sfir-theme-system .insext-btn {
+      background: #181818;
+      border-color: #3d3d3d;
+      box-shadow: -1px 0 4px rgba(0, 0, 0, 0.22);
+    }
+
+    :root.slds-color-scheme--system #insext .insext-btn-vertical:hover,
+    :root.slds-color-scheme--system #insext .insext-btn-horizontal:hover,
+    #insext.sfir-theme-system .insext-btn-vertical:hover,
+    #insext.sfir-theme-system .insext-btn-horizontal:hover {
+      background: #242424;
+      border-color: #5caaff;
+    }
+  }
+
   #insext .insext-popup-vertical {
     right: 0%;
     border-top-right-radius: 0;

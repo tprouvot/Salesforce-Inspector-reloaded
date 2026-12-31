@@ -60,16 +60,17 @@
 
 /* Preview search highlights */
 mark.sfir-highlight {
-  background: #ffe58a !important;
-  color: #000 !important;
+  background: light-dark(#ffe58a, #6b5300) !important;
+  color: light-dark(#000000, #fff3c4) !important;
   padding: 0 0.2rem;
   border-radius: 2px;
   font-weight: 500;
 }
 
 mark.sfir-highlight.current {
-  background: #f8d24e !important;
-  outline: 2px solid #e1b600;
+  background: light-dark(#f8d24e, #9e7b00) !important;
+  color: light-dark(#000000, #ffffff) !important;
+  outline: 2px solid light-dark(#e1b600, #ffd54f);
   outline-offset: 1px;
   font-weight: 600;
 }
@@ -145,4 +146,9 @@ mark.sfir-highlight.current {
 
 .sfir-log-actions-group {
   white-space: nowrap;
+}
+
+.slds-card__header .slds-icon-text-default,
+.slds-input-has-icon .slds-input__icon {
+  fill: var(--slds-g-color-neutral-base-50, light-dark(#747474, #b0b8c1));
 }

@@ -1,21 +1,21 @@
 /* Using SLDS fonts */
 
 :root {
-  --sfir-blue-color: var(--slds-g-color-palette-electric-blue-50);
+  --sfir-blue-color: light-dark(var(--slds-g-color-palette-electric-blue-50), #5caaff);
 
   /* Color palette */
-  --sfir-white: #ffffff;
-  --sfir-light-gray: #f3f3f3;
+  --sfir-white: light-dark(#ffffff, #181818);
+  --sfir-light-gray: light-dark(#f3f3f3, #242424);
   --sfir-dark-blue: var(--slds-g-color-surface-inverse-1);
-  --sfir-text-primary: #16325c;
-  --sfir-text-secondary: #54698d;
-  --sfir-border-color: #d8dde6;
-  --sfir-focus-color: #1589ee;
-  --sfir-focus-shadow: #0070d2;
-  --sfir-success-color: #28a745;
-  --sfir-error-color: red;
-  --sfir-inactive-color: #c0c0c0;
-  --sfir-icon-color: #706e6b;
+  --sfir-text-primary: light-dark(#16325c, #e5e5e5);
+  --sfir-text-secondary: light-dark(#54698d, #a8b7c7);
+  --sfir-border-color: light-dark(#d8dde6, #3d3d3d);
+  --sfir-focus-color: light-dark(#1589ee, #5aa6ff);
+  --sfir-focus-shadow: light-dark(#0070d2, #3c8ce7);
+  --sfir-success-color: light-dark(#28a745, #4cc36b);
+  --sfir-error-color: light-dark(#c23934, #ff6b6b);
+  --sfir-inactive-color: light-dark(#c0c0c0, #666666);
+  --sfir-icon-color: light-dark(#706e6b, #a8a8a8);
 
   /* Spacing */
   --sfir-spacing-xs: 0.25rem;
@@ -338,8 +338,8 @@ input.api-input {
 
 @keyframes bg-load {
   50% {
-    background-color: #eef6f1;
-    color: #006b2d;
+    background-color: light-dark(#eef6f1, #1b3325);
+    color: light-dark(#006b2d, #6dd58c);
   }
 }
 
@@ -474,6 +474,34 @@ a.icon-url {
 .popup-header {
   border: 0 !important;
   border-radius: 0 !important;
+}
+
+:root.slds-color-scheme--dark .popup-header {
+  background-color: #032d60 !important;
+  color: #f3f3f3;
+}
+
+:root.slds-color-scheme--dark .popup-header svg {
+  fill: #f3f3f3;
+}
+
+:root.slds-color-scheme--dark .main .slds-size_1-of-1 > strong {
+  color: #d6e6ff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root.slds-color-scheme--system .popup-header {
+    background-color: #032d60 !important;
+    color: #f3f3f3;
+  }
+
+  :root.slds-color-scheme--system .popup-header svg {
+    fill: #f3f3f3;
+  }
+
+  :root.slds-color-scheme--system .main .slds-size_1-of-1 > strong {
+    color: #d6e6ff;
+  }
 }
 .popup-header.slds-page-header {
   padding-inline: 0 !important;
@@ -619,4 +647,71 @@ a.icon-url {
 /* Prevent link hover decoration when hovering copy icon */
 a:hover:has(.sfir-copy-userid-icon:hover) {
   text-decoration: none;
+}
+
+.popup-footer {
+  display: grid !important;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+
+.popup-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+}
+
+.popup-footer-actions > .slds-icon_container,
+.popup-footer-actions > .slds-icon_container > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.popup-footer-actions svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+
+.popup-footer-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #9c9c9c;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.popup-footer-theme-btn:hover {
+  color: var(--sfir-blue-color);
+}
+
+.popup-footer-theme-btn:focus-visible {
+  outline: 2px solid var(--sfir-focus-color);
+  outline-offset: 2px;
+  border-radius: var(--sfir-radius-sm);
+}
+
+.popup-footer-theme-icon {
+  display: block;
+}
+
+:root.slds-color-scheme--dark .slds-illustration__svg {
+  filter: invert(0.9) hue-rotate(180deg) brightness(1.9);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root.slds-color-scheme--system .slds-illustration__svg {
+    filter: invert(0.9) hue-rotate(180deg) brightness(1.9);
+  }
 }

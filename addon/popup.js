@@ -1,6 +1,6 @@
 /* global React ReactDOM */
 import {sfConn, apiVersion, sessionError} from "./inspector.js";
-import {getLinkTarget, isOptionEnabled, isSettingEnabled, getLatestApiVersionFromOrg, setOrgInfo, getPKCEParameters, getBrowserType, getExtensionId, getClientId, getRedirectUri, Constants, copyToClipboard, DataCache, getFlowCompareUrl, isRecordId, getSobjectsList} from "./utils.js";
+import {getLinkTarget, isOptionEnabled, isSettingEnabled, getLatestApiVersionFromOrg, setOrgInfo, getPKCEParameters, getBrowserType, getExtensionId, getClientId, getRedirectUri, Constants, copyToClipboard, DataCache, getFlowCompareUrl, isRecordId, getSobjectsList, getColorTheme, cycleColorTheme, COLOR_THEME_STORAGE_KEY, COLOR_THEMES, ThemeIcon} from "./utils.js";
 import {setupLinks} from "./links.js";
 import AlertBanner from "./components/AlertBanner.js";
 
@@ -58,6 +58,7 @@ function getFilteredLocalStorage() {
     "colorizeProdBanner",
     "colorizeSandboxBanner",
     "prodBannerText",
+    "colorTheme",
   ];
 
   // Always get fresh values for keysToSend from localStorage
@@ -143,6 +144,7 @@ class App extends React.PureComponent {
       ),
       toastConfig: null, // Will hold the complete toast configuration
       showToast: false,
+      colorTheme: getColorTheme(),
     };
     this.onContextUrlMessage = this.onContextUrlMessage.bind(this);
     this.onShortcutKey = this.onShortcutKey.bind(this);
@@ -152,6 +154,8 @@ class App extends React.PureComponent {
     this.showToast = this.showToast.bind(this);
     this.getListViewQuery = this.getListViewQuery.bind(this);
     this.hideToast = this.hideToast.bind(this);
+    this.onCycleTheme = this.onCycleTheme.bind(this);
+    this.onStorageChange = this.onStorageChange.bind(this);
   }
   async onContextRecordChange(e) {
     let {sfHost} = this.props;
@@ -338,12 +342,26 @@ class App extends React.PureComponent {
     let {sfHost} = this.props;
     addEventListener("message", this.onContextUrlMessage);
     addEventListener("keydown", this.onShortcutKey);
+    addEventListener("storage", this.onStorageChange);
     parent.postMessage({insextLoaded: true}, "*");
     setOrgInfo(this.props.sfHost);
   }
   componentWillUnmount() {
     removeEventListener("message", this.onContextUrlMessage);
     removeEventListener("keydown", this.onShortcutKey);
+    removeEventListener("storage", this.onStorageChange);
+  }
+  onCycleTheme() {
+    const nextTheme = cycleColorTheme();
+    this.setState({colorTheme: nextTheme});
+    parent.postMessage({insextColorTheme: nextTheme}, "*");
+  }
+  onStorageChange(event) {
+    if (event.key === COLOR_THEME_STORAGE_KEY || event.key === null) {
+      const theme = getColorTheme();
+      this.setState({colorTheme: theme});
+      parent.postMessage({insextColorTheme: theme}, "*");
+    }
   }
   isMac() {
     return navigator.userAgentData?.platform.toLowerCase().indexOf("mac") > -1 || navigator.userAgent.toLowerCase().indexOf("mac") > -1;
@@ -409,10 +427,12 @@ class App extends React.PureComponent {
     const browser = getBrowserType();
     const clientId = getClientId(sfHost);
     const bannerUrlAction = this.getBannerUrlAction(sessionError, sfHost, clientId, browser);
-    const popupTheme = localStorage.getItem("popupDarkTheme") == "true" ? " header-dark" : " header-light";
+    const {colorTheme} = this.state;
+    const themeLabels = {system: "System", light: "Light", dark: "Dark"};
+    const nextTheme = COLOR_THEMES[(COLOR_THEMES.indexOf(colorTheme) + 1) % COLOR_THEMES.length];
     return (
       h("div", {},
-        h("div", {className: "slds-page-header slds-theme_shade popup-header" + popupTheme},
+        h("div", {className: "slds-page-header slds-theme_shade popup-header"},
           h("div", {className: "slds-page-header__row"},
             h("div", {className: "slds-page-header__col-title"},
               h("div", {className: "slds-media"},
@@ -816,13 +836,12 @@ class App extends React.PureComponent {
           "div",
           {
             className:
-            "slds-grid slds-grid_vertical-align-center slds-theme_shade slds-p-horizontal_medium slds-p-vertical_xx-small slds-border_top",
+            "slds-grid slds-grid_vertical-align-center slds-theme_shade slds-p-horizontal_medium slds-p-vertical_xx-small slds-border_top popup-footer",
           },
           h(
             "div",
             {
-              className:
-              "slds-col slds-size_4-of-12 footer-small-text slds-m-top_xx-small",
+              className: "footer-small-text",
               id: "footer"
             },
             h(
@@ -849,112 +868,132 @@ class App extends React.PureComponent {
           h(
             "div",
             {
-              className:
-              "slds-col slds-size_1-of-12 slds-text-align_right slds-icon_container",
-              title: `Shortcut :${
-                this.isMac() ? "[ctrl+option+i]" : "[ctrl+alt+i]"
-              }`,
+              className: "popup-footer-actions",
             },
             h(
-              "a",
+              "div",
               {
-                href: "https://tprouvot.github.io/Salesforce-Inspector-reloaded/how-to/?h=short#customize-extensions-shortcuts",
-                target: linkTarget,
+                className: "slds-icon_container",
+                title: `Shortcut :${
+                  this.isMac() ? "[ctrl+option+i]" : "[ctrl+alt+i]"
+                }`,
               },
               h(
-                "svg",
+                "a",
                 {
-                  className:
-                  "slds-button slds-icon_x-small slds-icon-text-default slds-m-top_xxx-small",
-                  viewBox: "0 0 52 52",
+                  href: "https://tprouvot.github.io/Salesforce-Inspector-reloaded/how-to/?h=short#customize-extensions-shortcuts",
+                  target: linkTarget,
                 },
-                h("use", {
-                  xlinkHref: "symbols.svg#type",
-                  style: {fill: "#9c9c9c"},
+                h(
+                  "svg",
+                  {
+                    className: "slds-icon_x-small slds-icon-text-default",
+                    viewBox: "0 0 52 52",
+                  },
+                  h("use", {
+                    xlinkHref: "symbols.svg#type",
+                    style: {fill: "#9c9c9c"},
+                  })
+                )
+              )
+            ),
+            h(
+              "div",
+              {
+                className: "slds-icon_container",
+                title: "Donate",
+              },
+              h(
+                "a",
+                {
+                  href: "https://tprouvot.github.io/Salesforce-Inspector-reloaded/donate/",
+                  target: linkTarget,
+                },
+                h(
+                  "svg",
+                  {
+                    className: "slds-icon_x-small slds-icon-text-default",
+                    viewBox: "0 0 52 52",
+                  },
+                  h("use", {
+                    xlinkHref: "symbols.svg#heart",
+                    style: {fill: "#9c9c9c"},
+                  })
+                )
+              )
+            ),
+            h(
+              "div",
+              {
+                className: "slds-icon_container",
+                title: "Documentation",
+              },
+              h(
+                "a",
+                {
+                  href: "https://tprouvot.github.io/Salesforce-Inspector-reloaded/",
+                  target: linkTarget,
+                },
+                h(
+                  "svg",
+                  {
+                    className: "slds-icon_x-small slds-icon-text-default",
+                    viewBox: "0 0 52 52",
+                  },
+                  h("use", {
+                    xlinkHref: "symbols.svg#info_alt",
+                    style: {fill: "#9c9c9c"},
+                  })
+                )
+              )
+            ),
+            h(
+              "div",
+              {
+                className: "slds-icon_container",
+                title: `Theme: ${themeLabels[colorTheme]} (click for ${themeLabels[nextTheme]})`,
+              },
+              h(
+                "button",
+                {
+                  id: "themeToggleBtn",
+                  type: "button",
+                  className: "popup-footer-theme-btn",
+                  "aria-label": `Switch theme (current: ${themeLabels[colorTheme]}, next: ${themeLabels[nextTheme]})`,
+                  onClick: this.onCycleTheme,
+                },
+                h(ThemeIcon, {
+                  theme: colorTheme,
+                  size: 13,
+                  className: "popup-footer-theme-icon",
                 })
               )
-            )
-          ),
-          h(
-            "div",
-            {
-              className:
-              "slds-col slds-size_1-of-12 slds-text-align_right slds-icon_container",
-              title: "Donate",
-            },
+            ),
             h(
-              "a",
+              "div",
               {
-                href: "https://tprouvot.github.io/Salesforce-Inspector-reloaded/donate/",
-                target: linkTarget,
+                id: "optionsBtn",
+                className: "slds-icon_container",
+                title: "Options",
               },
               h(
-                "svg",
+                "a",
                 {
-                  className:
-                  "slds-button slds-icon_x-small slds-icon-text-default slds-m-top_xxx-small",
-                  viewBox: "0 0 52 52",
+                  ref: "optionsBtn",
+                  href: "options.html?" + hostArg,
+                  target: linkTarget,
                 },
-                h("use", {
-                  xlinkHref: "symbols.svg#heart",
-                  style: {fill: "#9c9c9c"},
-                })
-              )
-            )
-          ),
-          h(
-            "div",
-            {
-              className:
-              "slds-col slds-size_1-of-12 slds-text-align_right slds-icon_container",
-              title: "Documentation",
-            },
-            h(
-              "a",
-              {
-                href: "https://tprouvot.github.io/Salesforce-Inspector-reloaded/",
-                target: linkTarget,
-              },
-              h(
-                "svg",
-                {
-                  className:
-                  "slds-button slds-icon_x-small slds-icon-text-default slds-m-top_xxx-small",
-                  viewBox: "0 0 52 52",
-                },
-                h("use", {
-                  xlinkHref: "symbols.svg#info_alt",
-                  style: {fill: "#9c9c9c"},
-                })
-              )
-            )
-          ),
-          h(
-            "div",
-            {
-              id: "optionsBtn",
-              className:
-              "slds-col slds-size_1-of-12 slds-text-align_right slds-icon_container slds-m-right_small",
-              title: "Options",
-            },
-            h(
-              "a",
-              {
-                ref: "optionsBtn",
-                href: "options.html?" + hostArg,
-                target: linkTarget,
-              },
-              h(
-                "svg",
-                {
-                  className:
-                  "slds-button slds-icon_x-small slds-icon-text-default slds-m-top_xxx-small",
-                  viewBox: "0 0 52 52",
-                },
-                h("use", {
-                  xlinkHref: "symbols.svg#settings",
-                  style: {fill: "#9c9c9c"},
-                })
+                h(
+                  "svg",
+                  {
+                    className: "slds-icon_x-small slds-icon-text-default",
+                    viewBox: "0 0 52 52",
+                  },
+                  h("use", {
+                    xlinkHref: "symbols.svg#settings",
+                    style: {fill: "#9c9c9c"},
+                  })
+                )
               )
             )
           )

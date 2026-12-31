@@ -32,7 +32,9 @@ textarea {
   padding: 8px 10px;
   border-bottom-right-radius: 0.25rem;
   border-bottom-left-radius: 0.25rem;
-  border: 1px solid #dddbda;
+  border: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #444444));
+  background-color: var(--slds-g-color-surface-1, light-dark(#fff, #1e1e1e));
+  color: var(--slds-g-color-neutral-base-10, light-dark(#181818, #e5e5e5));
 }
 
 textarea[hidden] {
@@ -40,8 +42,8 @@ textarea[hidden] {
 }
 
 .help-text {
-  background: #fff;
-  border: 1px solid #dddbda;
+  background: var(--slds-g-color-surface-1, light-dark(#fff, #1e1e1e));
+  border: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #444444));
   padding: 0 15px;
   border-radius: 0.25rem;
   margin-top: 10px;
@@ -84,13 +86,13 @@ textarea[hidden] {
   z-index: 1;
   background: transparent;
   color: transparent;
-  caret-color: #16325c;
+  caret-color: light-dark(#16325c, #e5e5e5);
 }
 
 .query-editor #query.query-plain {
   /* Colorization is disabled above MAX_HIGHLIGHT_LENGTH (data-export.js), so there is no highlighted
      backdrop to show through anymore - make the real text visible again instead of transparent. */
-  color: #000000;
+  color: light-dark(#000000, #f3f3f3);
 }
 
 .query-editor #query::selection {
@@ -98,8 +100,8 @@ textarea[hidden] {
      textarea, hiding the highlighted <pre> underneath it. Fall back to a
      plain, readable text color here instead of transparent, since syntax
      colors from the layer below cannot show through a selection. */
-  color: #16325c;
-  background-color: rgba(21, 137, 238, 0.35);
+  color: light-dark(#16325c, #ffffff);
+  background-color: light-dark(rgba(21, 137, 238, 0.35), rgba(90, 166, 255, 0.45));
 }
 
 .query-editor .query-highlight {
@@ -112,7 +114,7 @@ textarea[hidden] {
   margin: 0;
   overflow: hidden;
   pointer-events: none;
-  background: #fff;
+  background: var(--slds-g-color-surface-1, light-dark(#fff, #1e1e1e));
   padding: 8px 10px;
   border: 1px solid transparent;
   border-bottom-right-radius: 0.25rem;
@@ -162,7 +164,7 @@ textarea[hidden] {
 .result-info {
   font-style: italic;
   margin-left: 9px;
-  color: #8c8c8c;
+  color: var(--slds-g-color-neutral-base-50, light-dark(#8c8c8c, #a8a8a8));
 }
 
 #result-text {
@@ -174,15 +176,15 @@ textarea[hidden] {
 #result-table {
   overflow: auto;
   flex: 1 1 0;
-  background-color: #fff;
-  border-top: 1px solid #dddbda;
+  background-color: var(--slds-g-color-surface-1, light-dark(#fff, #181818));
+  border-top: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #3d3d3d));
 }
 
 .area {
-  background-color: #f8f8f8;
+  background-color: var(--slds-g-color-surface-container-1, light-dark(#f8f8f8, #242424));
   padding: 8px 12px;
   border-radius: 5px;
-  border: 1px solid #dddbda;
+  border: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #3d3d3d));
   margin: 12px 12px 0 12px;
 }
 
@@ -232,7 +234,9 @@ input[type="default"] {
   width: 8.5rem;
   font-family: inherit;
   padding: 5px 13px;
-  border: 1px solid #dddbda;
+  border: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #444444));
+  background-color: var(--slds-g-color-surface-1, light-dark(#fff, #1e1e1e));
+  color: var(--slds-g-color-neutral-base-10, light-dark(#181818, #e5e5e5));
   height: 32px;
   position: relative;
   border-radius: 0.25rem;
@@ -278,22 +282,22 @@ select:focus {
 
 button:active,
 button:focus {
-  background-color: rgb(238, 241, 246);
-  color: #005fb2;
+  background-color: light-dark(rgb(238, 241, 246), #2f333a);
+  color: light-dark(#005fb2, #74b0ff);
 }
 
 button:disabled,
 input:disabled {
-  color: #dddbda;
+  color: light-dark(#dddbda, #5c5c5c);
   cursor: default;
 }
 
 button:disabled > svg.button-icon {
-  fill: #dddbda;
+  fill: light-dark(#dddbda, #5c5c5c);
 }
 
 button > svg.disabled {
-  fill: #dddbda;
+  fill: light-dark(#dddbda, #5c5c5c);
 }
 
 .highlighted {
@@ -303,14 +307,14 @@ button > svg.disabled {
 }
 
 .highlighted:disabled {
-  background-color: #c9c7c5;
-  border-color: #c9c7c5;
-  color: #fff;
+  background-color: light-dark(#c9c7c5, #444444);
+  border-color: light-dark(#c9c7c5, #444444);
+  color: light-dark(#fff, #9e9e9e);
 }
 
 .highlighted:disabled:hover {
-  background-color: #c9c7c5;
-  color: #fff;
+  background-color: light-dark(#c9c7c5, #444444);
+  color: light-dark(#fff, #9e9e9e);
 }
 
 option[value="null"][disabled] {
@@ -321,7 +325,7 @@ textarea[readonly] {
   outline: none;
   border-radius: 0;
   border: none;
-  border-top: 1px solid #dddbda;
+  border-top: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #3d3d3d));
 }
 
 .flex-right {
@@ -336,13 +340,13 @@ textarea[readonly] {
 
 .cancel-btn {
   margin-left: 1em;
-  color: #c23934;
+  color: light-dark(#c23934, #ff8a80);
 }
 
 .cancel-btn:not(:disabled):hover,
 .cancel-btn:not(:disabled):active,
 .cancel-btn:not(:disabled):focus {
-  color: #a12b2b;
+  color: light-dark(#a12b2b, #ff5252);
 }
 
 .delete-btn {
@@ -396,13 +400,13 @@ button[hidden],
 
 button,
 .button {
-  border: 1px solid #dddbda;
+  border: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #444444));
   height: 32px;
   display: inline-block;
   text-decoration: none;
-  background-color: white;
+  background-color: var(--slds-g-color-surface-1, light-dark(white, #242424));
   padding: 0 16px;
-  color: #0070d2;
+  color: light-dark(#0070d2, #74b0ff);
   cursor: pointer;
   outline: none;
   position: relative;
@@ -423,7 +427,7 @@ button.toggle .button-toggle-icon,
 button.toggle .button-icon {
   -webkit-mask-repeat: no-repeat;
   -webkit-mask-size: 1rem;
-  background-color: #706e6b;
+  background-color: light-dark(#706e6b, #b0b0b0);
   display: inline-block;
   width: 16px;
   height: 16px;
@@ -446,7 +450,7 @@ button.toggle .button-icon {
 }
 
 ul > li > a > span {
-  color: #0176d3;
+  color: light-dark(#0176d3, #74b0ff);
 }
 
 svg.button-icon {
@@ -455,7 +459,7 @@ svg.button-icon {
   display: inline-block;
   width: 16px;
   height: 16px;
-  fill: #0070d2;
+  fill: light-dark(#0070d2, #74b0ff);
   vertical-align: sub;
 }
 
@@ -489,7 +493,7 @@ svg.button-icon {
   margin: 0px 2px -1px 1px;
   -webkit-mask-repeat: no-repeat;
   -webkit-mask-size: 0.95rem;
-  background-color: #706e6b;
+  background-color: light-dark(#706e6b, #b0b0b0);
   width: 16px;
   height: 16px;
   scale: 0.9;
@@ -626,7 +630,7 @@ svg.button-icon {
 }
 .help-text a,
 .help-text a:visited {
-  color: #0176d3;
+  color: light-dark(#0176d3, #74b0ff);
 }
 
 .unified-search-input {
@@ -638,11 +642,12 @@ svg.button-icon {
 .filter-input {
   width: 100%;
   padding: 8px 32px 8px 12px;
-  border: 1px solid #dddbda;
+  border: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #444444));
+  background-color: var(--slds-g-color-surface-1, light-dark(#fff, #1e1e1e));
   border-radius: 4px;
   height: 32px;
   font-size: 0.8125rem;
-  color: #16325c;
+  color: var(--slds-g-color-neutral-base-10, light-dark(#16325c, #e5e5e5));
 }
 
 .filter-input:focus {
@@ -657,11 +662,11 @@ svg.button-icon {
   right: 0;
   max-height: 250px;
   overflow: auto;
-  background-color: white;
-  border: 1px solid #dddbda;
+  background-color: var(--slds-g-color-surface-1, light-dark(white, #242424));
+  border: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #444444));
   border-radius: 4px;
   z-index: 1000;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 2px 4px light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.45));
   margin-top: 2px;
   padding: 4px 0;
 }
@@ -672,25 +677,25 @@ svg.button-icon {
   align-items: center;
   padding: 8px 12px;
   font-size: 0.8125rem;
-  color: #16325c;
+  color: var(--slds-g-color-neutral-base-10, light-dark(#16325c, #e5e5e5));
   transition: background-color 0.1s linear;
 }
 
 .dropdown-item:hover {
-  background-color: #f4f6f9;
+  background-color: light-dark(#f4f6f9, #333333);
 }
 
 .dropdown-item input[type="checkbox"] {
   margin-right: 8px;
   width: 1rem;
   height: 1rem;
-  border: 1px solid #dddbda;
+  border: 1px solid var(--slds-g-color-border-1, light-dark(#dddbda, #555555));
   border-radius: 0.125rem;
   flex-shrink: 0;
 }
 
 .dropdown-item.selected {
-  background-color: #f4f6f9;
+  background-color: light-dark(#f4f6f9, #333333);
   font-weight: 700;
 }
 
@@ -749,18 +754,18 @@ svg.icon:hover {
 }
 
 .query-tab:hover {
-  background-color: #f4f6f9;
+  background-color: light-dark(#f4f6f9, #2f2f2f);
 }
 
 .query-tab.active {
-  background: #fff;
-  border-color: #dddbda;
-  border-bottom-color: #fff;
+  background: var(--slds-g-color-surface-1, light-dark(#fff, #1e1e1e));
+  border-color: var(--slds-g-color-border-1, light-dark(#dddbda, #444444));
+  border-bottom-color: var(--slds-g-color-surface-1, light-dark(#fff, #1e1e1e));
   margin-bottom: -1px;
 }
 
 .query-tab.active:hover {
-  background: #fff;
+  background: var(--slds-g-color-surface-1, light-dark(#fff, #1e1e1e));
 }
 
 .query-tab.dragging {
@@ -793,7 +798,7 @@ svg.icon:hover {
 }
 
 .query-tab-name:hover {
-  background-color: rgba(0, 0, 0, 0.05);
+  background-color: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.08));
 }
 
 .query-tab-name-input {
@@ -802,7 +807,8 @@ svg.icon:hover {
   padding: 2px 4px;
   font-size: inherit;
   font-family: inherit;
-  background: #fff;
+  background: var(--slds-g-color-surface-1, light-dark(#fff, #1e1e1e));
+  color: var(--slds-g-color-neutral-base-10, light-dark(#181818, #e5e5e5));
   min-width: 60px;
   max-width: 120px;
 }
@@ -820,19 +826,19 @@ svg.icon:hover {
   justify-content: center;
   border-radius: 50%;
   font-size: 12px;
-  color: #706e6b;
+  color: light-dark(#706e6b, #a8a8a8);
   transition: background-color 0.1s;
 }
 
 .query-tab-close:hover {
-  background: #f3f2f2;
-  color: #c23934;
+  background: light-dark(#f3f2f2, #3a3a3a);
+  color: light-dark(#c23934, #ff8a80);
 }
 
 .add-tab-button {
   padding: 8px;
   cursor: pointer;
-  color: #706e6b;
+  color: light-dark(#706e6b, #a8a8a8);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -841,5 +847,5 @@ svg.icon:hover {
 }
 
 .add-tab-button:hover {
-  background: #f3f2f2;
+  background: light-dark(#f3f2f2, #2f2f2f);
 }

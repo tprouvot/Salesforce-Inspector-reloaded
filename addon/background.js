@@ -83,7 +83,7 @@ chrome.commands?.onCommand.addListener((command, tab) => {
       url: `https://${sfHost}${link}`
     });
 
-  } else if (command.startsWith("open-")){
+  } else if (command.startsWith("open-") || command === "toggle-theme"){
     chrome.runtime.sendMessage({
       msg: "shortcut_pressed", command, sfHost
     });

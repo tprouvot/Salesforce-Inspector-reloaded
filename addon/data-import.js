@@ -4,7 +4,7 @@ import {sfConn, apiVersion} from "./inspector.js";
 import {csvParse} from "./csv-parse.js";
 import {DescribeInfo, initScrollTable} from "./data-load.js";
 import {PageHeader} from "./components/PageHeader.js";
-import {UserInfoModel, createSpinForMethod, copyToClipboard, getSobjectsList, Constants, applyProductionStyling, downloadCsvFile, BulkJobStore, BULK_STATE, BULK_MAX_UPLOAD_BYTES, isBulkJobTerminal, utf8ByteLength, formatDurationMs} from "./utils.js";
+import {UserInfoModel, createSpinForMethod, copyToClipboard, getSobjectsList, Constants, applyProductionStyling, downloadCsvFile, BulkJobStore, BULK_STATE, BULK_MAX_UPLOAD_BYTES, isBulkJobTerminal, utf8ByteLength} from "./utils.js";
 
 const allApis = [
   {value: "Enterprise", label: "Enterprise (default)"},
@@ -941,17 +941,14 @@ export class Model {
       this.bulkPollFailures = 0;
       const processed = +res.numberRecordsProcessed || 0;
       const failed = +res.numberRecordsFailed || 0;
-      const processingTime = res.totalProcessingTime != null ? +res.totalProcessingTime : null;
       // Key counts by job ID to overwrite (not add) on overlapping poll ticks
-      const chunkResults = {...(this.bulkJob.chunkResults || {}), [polledJobId]: {processed, failed, processingTime}};
+      const chunkResults = {...(this.bulkJob.chunkResults || {}), [polledJobId]: {processed, failed}};
       const chunkValues = Object.values(chunkResults);
       const recordsProcessed = chunkValues.reduce((sum, r) => sum + r.processed, 0);
       const recordsFailed = chunkValues.reduce((sum, r) => sum + r.failed, 0);
-      const totalProcessingTime = chunkValues.some(r => r.processingTime != null)
-        ? chunkValues.reduce((sum, r) => sum + (r.processingTime || 0), 0)
-        : null;
+      const serverStartTime = this.bulkJob.serverStartTime || res.createdDate || null;
       if (!isBulkJobTerminal(res.state)) {
-        this.bulkJob = this.bulkJobStore.set({...this.bulkJob, chunkResults, recordsProcessed, recordsFailed, totalProcessingTime, state: res.state, errorMessage: res.errorMessage || null});
+        this.bulkJob = this.bulkJobStore.set({...this.bulkJob, chunkResults, recordsProcessed, recordsFailed, serverStartTime, state: res.state, errorMessage: res.errorMessage || null});
         this.didUpdate();
         return;
       }
@@ -970,7 +967,7 @@ export class Model {
           this.didUpdate();
           return;
         }
-        this.bulkJob = this.bulkJobStore.set({...this.bulkJob, chunkResults, recordsProcessed, recordsFailed, totalProcessingTime, submittingChunk: nextChunk, state: BULK_STATE.IN_PROGRESS});
+        this.bulkJob = this.bulkJobStore.set({...this.bulkJob, chunkResults, recordsProcessed, recordsFailed, serverStartTime, submittingChunk: nextChunk, state: BULK_STATE.IN_PROGRESS});
         this.submitBulkChunk(nextChunk);
         this.didUpdate();
         return;
@@ -982,7 +979,8 @@ export class Model {
         chunkResults,
         recordsProcessed,
         recordsFailed,
-        totalProcessingTime,
+        serverStartTime,
+        serverEndTime: res.systemModstamp || null,
         submittingChunk: null,
         // Surface Salesforce-provided error messages (e.g., if aborted by an admin)
         errorMessage: res.errorMessage || (moreChunks ? `Stopped after chunk ${this.bulkJob.chunkIndex + 1} of ${this.bulkJob.chunkCount}. The remaining rows were not submitted.` : null),
@@ -1101,15 +1099,19 @@ export class Model {
     this.isBulkImportWorking = false;
   }
 
+  bulkJobUrl(jobId) {
+    return `https://${this.sfHost}/lightning/setup/AsyncApiJobStatus/page?address=%2F${encodeURIComponent(jobId)}`;
+  }
+
   bulkElapsed(job = this.bulkJob) {
     if (!job) {
       return "";
     }
-    const from = Date.parse(job.submittedAt);
+    const from = Date.parse(job.serverStartTime || job.submittedAt);
     if (isNaN(from)) {
       return "";
     }
-    const to = job.completedAt ? Date.parse(job.completedAt) : Date.now();
+    const to = job.serverEndTime ? Date.parse(job.serverEndTime) : (job.completedAt ? Date.parse(job.completedAt) : Date.now());
     const seconds = Math.max(0, Math.round((to - from) / 1000));
     if (seconds < 60) {
       return `${seconds}s`;
@@ -1870,9 +1872,7 @@ export class App extends React.Component {
           const entryFailed = entry.state === BULK_STATE.FAILED || entry.state === BULK_STATE.ABORTED;
           const entrySucceeded = Math.max(0, (entry.recordsProcessed || 0) - (entry.recordsFailed || 0));
           const entryTheme = entryComplete ? (entry.recordsFailed > 0 ? "warning" : "success") : entryFailed ? "error" : "warning";
-          const entryElapsed = entry.totalProcessingTime != null
-            ? formatDurationMs(entry.totalProcessingTime)
-            : (entry.completedAt ? model.bulkElapsed(entry) : "");
+          const entryElapsed = entry.completedAt ? model.bulkElapsed(entry) : "";
           return h("li", {key: entry.jobId, className: "slds-item slds-text-body_small sfir-bulk-history-item"},
             h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
               h("div", {className: "slds-truncate slds-p-right_small"},
@@ -1882,7 +1882,13 @@ export class App extends React.Component {
                   entry.totalRecords != null ? h("span", {className: "slds-text-body_small slds-text-color_weak"}, `${entry.totalRecords.toLocaleString()} record${entry.totalRecords === 1 ? "" : "s"}`) : null
                 ),
                 h("div", {className: "sfir-bulk-history-meta sfir-bulk-history-meta_import slds-m-top_xxx-small slds-text-color_weak"},
-                  h("span", {className: "slds-truncate"}, entry.jobId),
+                  h("a", {
+                    className: "slds-truncate",
+                    href: model.bulkJobUrl(entry.jobId),
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                    title: "Open Bulk Data Load Job in Salesforce Setup"
+                  }, entry.jobId),
                   h("span", {className: "slds-truncate"}, new Date(entry.submittedAt).toLocaleString()),
                   h("span", {className: "slds-truncate"}, entryElapsed || ""),
                   h("span", {className: "slds-truncate"}, entry.recordsProcessed != null ? `${entrySucceeded.toLocaleString()} succeeded, ${(entry.recordsFailed || 0).toLocaleString()} failed` : ""),
@@ -1963,7 +1969,7 @@ export class App extends React.Component {
 
     const field = (label, value) => h("div", {key: label, className: "slds-col slds-p-right_large slds-p-bottom_xx-small"},
       h("dt", {className: "slds-text-title slds-truncate"}, label),
-      h("dd", {className: "slds-text-body_small slds-truncate", title: String(value)}, value)
+      h("dd", {className: "slds-text-body_small slds-truncate", title: typeof value === "string" || typeof value === "number" ? String(value) : undefined}, value)
     );
 
     return h("div", {key: "bulk-panel", className: "slds-box slds-box_x-small slds-m-horizontal_medium slds-m-top_small slds-m-bottom_small slds-theme_default"},
@@ -2013,10 +2019,14 @@ export class App extends React.Component {
         )
       ),
       h("dl", {className: "slds-grid slds-wrap"},
-        field("Job ID", job.currentJobId || job.jobId || "-"),
+        field("Job ID", (job.currentJobId || job.jobId) ? h("a", {
+          href: model.bulkJobUrl(job.currentJobId || job.jobId),
+          target: "_blank",
+          rel: "noopener noreferrer",
+          title: "Open Bulk Data Load Job in Salesforce Setup"
+        }, job.currentJobId || job.jobId) : "-"),
         field("Submitted", new Date(job.submittedAt).toLocaleString()),
         field("Elapsed", model.bulkElapsed()),
-        field("Processing", job.totalProcessingTime != null ? formatDurationMs(job.totalProcessingTime) : "-"),
         field("Uploaded", (job.totalRecords || 0).toLocaleString()),
         field("Processed", (job.recordsProcessed || 0).toLocaleString()),
         field("Failed", (job.recordsFailed || 0).toLocaleString())

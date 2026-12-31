@@ -1263,7 +1263,8 @@ class Model {
         recordCount: res.numberRecordsProcessed != null && (terminal || res.numberRecordsProcessed > 0)
           ? res.numberRecordsProcessed
           : job.recordCount,
-        totalProcessingTime: res.totalProcessingTime != null ? +res.totalProcessingTime : job.totalProcessingTime,
+        serverStartTime: res.createdDate || job.serverStartTime,
+        serverEndTime: terminal ? (res.systemModstamp || null) : null,
         // Surface Salesforce-provided error messages (e.g., if aborted by an admin)
         errorMessage: res.errorMessage || null,
         completedAt: terminal ? new Date().toISOString() : null
@@ -1402,15 +1403,19 @@ class Model {
     }
   }
 
+  bulkJobUrl(jobId) {
+    return `https://${this.sfHost}/lightning/setup/AsyncApiJobStatus/page?address=%2F${encodeURIComponent(jobId)}`;
+  }
+
   bulkElapsed(job = this.bulkJob) {
     if (!job) {
       return "";
     }
-    const from = Date.parse(job.submittedAt);
+    const from = Date.parse(job.serverStartTime || job.submittedAt);
     if (isNaN(from)) {
       return "";
     }
-    const to = job.completedAt ? Date.parse(job.completedAt) : Date.now();
+    const to = job.serverEndTime ? Date.parse(job.serverEndTime) : (job.completedAt ? Date.parse(job.completedAt) : Date.now());
     const seconds = Math.max(0, Math.round((to - from) / 1000));
     if (seconds < 60) {
       return `${seconds}s`;
@@ -2340,15 +2345,19 @@ class App extends React.Component {
           const entryComplete = entry.state === BULK_STATE.JOB_COMPLETE;
           const entryFailed = entry.state === BULK_STATE.FAILED || entry.state === BULK_STATE.ABORTED;
           const entryTheme = entryComplete ? "success" : entryFailed ? "error" : "warning";
-          const entryElapsed = entry.totalProcessingTime != null
-            ? formatDurationMs(entry.totalProcessingTime)
-            : (entry.completedAt ? model.bulkElapsed(entry) : "");
+          const entryElapsed = entry.completedAt ? model.bulkElapsed(entry) : "";
           return h("li", {key: entry.jobId, className: "slds-item slds-text-body_small sfir-bulk-history-item"},
             h("div", {className: "slds-grid slds-grid_align-spread slds-grid_vertical-align-center"},
               h("div", {className: "slds-truncate slds-p-right_small", title: entry.query},
                 entry.query ? h("code", {className: "slds-truncate sfir-bulk-history-query"}, entry.query) : null,
                 h("div", {className: "sfir-bulk-history-meta slds-m-top_xxx-small slds-text-color_weak"},
-                  h("span", {className: "slds-truncate"}, entry.jobId),
+                  h("a", {
+                    className: "slds-truncate",
+                    href: model.bulkJobUrl(entry.jobId),
+                    target: getLinkTarget(),
+                    rel: "noopener noreferrer",
+                    title: "Open Bulk Data Load Job in Salesforce Setup"
+                  }, entry.jobId),
                   h("span", {className: "slds-truncate"}, new Date(entry.submittedAt).toLocaleString()),
                   h("span", {className: "slds-truncate"}, entryElapsed || ""),
                   h("span", {className: "slds-truncate"}, entry.recordCount != null ? `${entry.recordCount.toLocaleString()} record${s(entry.recordCount)}` : ""),
@@ -2419,7 +2428,7 @@ class App extends React.Component {
 
     const field = (label, value) => h("div", {key: label, className: "slds-col slds-p-right_large slds-p-bottom_xx-small"},
       h("dt", {className: "slds-text-title slds-truncate"}, label),
-      h("dd", {className: "slds-text-body_small slds-truncate", title: String(value)}, value)
+      h("dd", {className: "slds-text-body_small slds-truncate", title: typeof value === "string" || typeof value === "number" ? String(value) : undefined}, value)
     );
 
     return h("div", {className: "slds-box slds-box_x-small slds-m-horizontal_medium slds-m-top_small slds-m-bottom_small slds-theme_default"},
@@ -2461,10 +2470,14 @@ class App extends React.Component {
         )
       ),
       h("dl", {className: "slds-grid slds-wrap"},
-        field("Job ID", job.jobId),
+        field("Job ID", h("a", {
+          href: model.bulkJobUrl(job.jobId),
+          target: getLinkTarget(),
+          rel: "noopener noreferrer",
+          title: "Open Bulk Data Load Job in Salesforce Setup"
+        }, job.jobId)),
         field("Submitted", new Date(job.submittedAt).toLocaleString()),
         field("Elapsed", model.bulkElapsed()),
-        field("Processing", job.totalProcessingTime != null ? formatDurationMs(job.totalProcessingTime) : "-"),
         field("Records", job.recordCount != null ? job.recordCount.toLocaleString() : "-")
       ),
       job.query ? h("p", {className: "slds-text-body_small slds-text-color_weak slds-truncate slds-m-top_xx-small", title: job.query}, job.query) : null,

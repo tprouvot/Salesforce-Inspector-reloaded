@@ -561,22 +561,18 @@ class App extends React.Component {
     if (window.Prism) {
       this.packageXmlHighlightGuard([model.metadataObjects, model.packageXml], () => window.Prism.highlightAll());
     }
-    // Highlight XML in modal if it's open. The modal is unmounted/remounted when toggled, so force
-    // a highlight right after it becomes visible again, even if the content matches a previous view.
+    // Highlight modal content when open; reset the guard on close since the modal unmounts/remounts.
     if (this.state.showMetadataModal) {
-      let forceHighlight = !this.wasMetadataModalVisible;
       setTimeout(() => {
         if (window.Prism) {
           const modalCode = document.getElementById("metadata-xml-content");
           if (modalCode) {
-            if (forceHighlight) {
-              window.Prism.highlightElement(modalCode);
-            } else {
-              this.modalXmlHighlightGuard(this.state.metadataXmlContent, () => window.Prism.highlightElement(modalCode));
-            }
+            this.modalXmlHighlightGuard(this.state.metadataXmlContent, () => window.Prism.highlightElement(modalCode));
           }
         }
       }, 0);
+    } else if (this.wasMetadataModalVisible) {
+      this.modalXmlHighlightGuard = createChangeGuard();
     }
     this.wasMetadataModalVisible = this.state.showMetadataModal;
   }
